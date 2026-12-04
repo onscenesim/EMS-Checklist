@@ -59,6 +59,27 @@
 .quick-tool-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px}
 .quick-tool{display:flex;align-items:center;gap:12px;padding:18px 16px;background:#fff;border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:9px;text-align:left}
 .quick-tool>svg:first-child{color:var(--accent)}.quick-tool>svg:last-child{margin-left:auto;width:15px}.quick-tool b{font-size:13px}.quick-tool small{display:block;margin-top:5px;color:#607087;font-size:11px}
+.shift-checks-launch{--accent:#235da2;width:100%;margin-bottom:12px}
+.shift-checks-launch>svg:only-of-type{width:22px;height:22px;margin-left:0;flex-shrink:0}
+.shift-checks-launch b{font-size:16px}
+.shift-checks-launch small{font-size:14px}
+.shift-checks-launch:hover{background:#edf5ff}
+.shift-check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.shift-check{min-width:0;margin-bottom:0}
+.shift-check-timing{padding:12px 22px;border-bottom:1px solid var(--line);color:#364d65;font-size:16px;line-height:1.45}
+.shift-check .check-row{min-height:0;padding:0;font-size:16px}
+.shift-check .check-row.checked{color:#475d55}
+.shift-check .check-control{min-height:48px;padding:10px 22px}
+.shift-check .check-control input{left:22px}
+.shift-check .check-control input:focus-visible+.custom-check{outline:3px solid #235da2;outline-offset:3px}
+.shift-check .shift-check-condition{margin:0;color:#8a4b17;font-size:14px;font-weight:700}
+.shift-check-actions{padding:10px 22px;border-top:1px solid var(--line)}
+.shift-check-actions .button.small{min-height:44px;font-size:14px}
+@media(max-width:740px){
+ .shift-check-grid{grid-template-columns:1fr}
+ .shift-check-timing,.shift-check .check-control,.shift-check-actions{padding-left:16px;padding-right:16px}
+ .shift-check .check-control input{left:16px}
+}
 .reference-note{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;font-size:12px;color:#58667a;margin-bottom:20px}
 .reference-context{padding:18px 20px;background:#eaf0f6;border-color:#cdd9e7;margin-bottom:18px}
 .reference-fields{display:grid;grid-template-columns:1fr 1.3fr 1.2fr;gap:18px}.reference-fields .field{font-size:12px;color:#3e5068}
