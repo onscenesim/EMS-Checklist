@@ -12,6 +12,15 @@ npm run dev
 
 Open http://127.0.0.1:4173. Run `npm test` for reference-data checks.
 
+## Publish to production
+
+The department website runs on the Cloudflare Worker `ems-checklist`. Open the [production Overview](https://ems-checklist.maxwell-trapp.workers.dev/#home). The separate ChatGPT Sites copy has its own deployment history.
+
+1. Make the change in `dist/`, test it locally, and push the tested commit to `main` in `onscenesim/EMS-Checklist`.
+2. Open **Workers & Pages → ems-checklist → Deployments** in the [Cloudflare dashboard](https://dash.cloudflare.com/). Cloudflare builds from the repository root and runs `npx wrangler deploy`. Match the build to the GitHub commit and confirm that the resulting version is serving production traffic.
+3. If the build fails, open its log. Use **Retry build** for a transient failure or push a fix for the reported error. The previous deployment continues serving until a new version is deployed.
+4. Open the production Overview in a fresh tab and exercise the changed feature. For the shift checks, select **Check After the Check** above **Stopwatch** and confirm that **Start of shift** and **End of shift** appear together.
+
 ## Structure
 
 - `dist/index.html`: entry point
