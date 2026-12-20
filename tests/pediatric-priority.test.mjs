@@ -8,7 +8,7 @@ test('airway sizes retain App J tubes and every valid manufacturer i-gel overlap
  assert.deepEqual(igelForWeight(null),[]);assert.deepEqual(igelForWeight(1),[]);
 });
 test('critical list retains exact source doses / volume and marks only supported age restrictions',()=>{
- assert.equal(criticalGroups.length,8);for(const g of criticalGroups)for(const m of g.rows)assert.ok(m,g.title);
+ assert.equal(criticalGroups.length,9);for(const g of criticalGroups)for(const m of g.rows)assert.ok(m,g.title);
  const ket=medications.find(m=>m.name==='Ketamine · pain'&&m.concentration==='50 mg/mL'&&m.route==='IV/IO');
  for(let i=0;i<4;i++)assert.equal(pediatricDose(ket,i).status,'TOO YOUNG');
  assert.deepEqual(pediatricDose(ket,4),{amount:4,unit:'mg',volume:.08,status:null});

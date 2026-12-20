@@ -11,15 +11,15 @@ try{
   assert.equal(await page.locator('#adult-max').count(),0);
   assert.deepEqual(await page.locator('.energy-grid b').allTextContents(),[`${weights[i]*2} J`,`${Math.min(weights[i]*4,200)} J`,`${weights[i]*4>=200?200:Math.min(weights[i]*4,200)+'–'+Math.min(weights[i]*10,200)} J`]);
   assert.deepEqual(await page.locator('.airway-sizing b').allTextContents(),[`${pediatricTubes[i]} mm`,igelForWeight(weights[i]).map(s=>s.size).join(' / ')]);
-  assert.equal(await page.locator('.critical-card').count(),8);
-  assert.equal(await page.locator('.critical-dose').count(),14);
+  assert.equal(await page.locator('.critical-card').count(),9);
+  assert.equal(await page.locator('.critical-dose').count(),15);
   for(const g of criticalGroups){const card=page.locator('.critical-card').filter({has:page.getByRole('heading',{name:g.title,exact:true})});for(let j=0;j<g.rows.length;j++){const d=pediatricDose(g.rows[j],i),value=await card.locator('.critical-value').nth(j).innerText();assert.ok(value.includes(d.status??`${d.amount} ${d.unit}`),`${g.title} ${i} ${value}`);}}
   assert.equal(await page.locator('.full-medication-reference').getAttribute('open'),null);
   assert.equal(await page.locator('.medication-panel').isVisible(),false);
  }
  await page.locator('.full-medication-reference>summary').click();assert.equal(await page.locator('.medication-panel').isVisible(),true);
  assert.equal(await page.locator('.medication-panel tbody tr').count(),35);
- await page.locator('#med-search').fill('amiodarone');assert.equal(await page.locator('.medication-panel tbody tr').count(),1);assert.equal(await page.locator('.critical-card').count(),8);
+ await page.locator('#med-search').fill('amiodarone');assert.equal(await page.locator('.medication-panel tbody tr').count(),1);assert.equal(await page.locator('.critical-card').count(),9);
  await page.reload();assert.equal(await page.locator('.medication-panel').isVisible(),true);assert.equal(await page.locator('#med-search').inputValue(),'amiodarone');
  await page.locator('#med-search').fill('');await page.evaluate(()=>{const s=JSON.parse(sessionStorage.getItem('wfd-encounter-v1'));s.adultMax='360';sessionStorage.setItem('wfd-encounter-v1',JSON.stringify(s));});await page.reload();assert.deepEqual(await page.locator('.energy-grid b').allTextContents(),['100 J','200 J','200 J']);
  await page.locator('[data-action="new"]').click();await page.locator('[data-action="confirm-new"]').click();await page.goto('http://127.0.0.1:4173/#pediatric');await page.locator('[data-age="4"]').click();assert.equal(await page.locator('#adult-max').count(),0);
