@@ -1,3 +1,9 @@
+import {freightTrain,drawFreight} from './practice-freight.js';
+import {frontage,drawFrontage} from './practice-frontages.js';
+import {sites} from './practice-sites.js';
+import {parkedCar,drawCar} from './practice-cars.js';
+import {trafficControls} from './practice-controls.js';
+import {approachProps,drawControls,roadWidth as width} from './practice-traffic.js';
 import {facadeHeight,facade,roadsideFixture} from './practice-facades.js';
 import {scenery as createScenery,roadsideTree} from './practice-scenery.js';
 import {practiceHydrants,hydrantColors} from './practice-hydrants.js';
@@ -17,9 +23,6 @@ function seat(point,heading,setback=11){
 function segment(a,b){
   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
   return {a,b,len,x:dz/(len||1),z:-dx/(len||1)};
-}
-function width(e){
-  return ({primary:7.5,secondary:6.6,motorway:6.5,tertiary:5,service:2.8,residential:3.7})[e.kind]||3.6;
 }
 function nearRoad(p,r){
   const x=p[0]-r.a[0],z=p[1]-r.a[1];
@@ -43,11 +46,12 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
       for(let j=0;j<n;j++){
         const r=segment(mix(a,b,j/n),mix(a,b,(j+1)/n));
         const p=mix(r.a,r.b,.5);
-        insert({...r,p,w:width(e),name:e.name,one:e.one,rail,closure:e.rail});
+        insert({...r,p,w:width(e),name:e.name,one:e.one,rail});
       }
     }
   }
   for(const edge of network.edges)road(edge);
+  for(const control of trafficControls)insert({...control,p:xy(control.ll)});
   for(const post of streetPosts(network,xy,width))insert(post);
   for(const [lat,lon,color] of practiceHydrants)insert({p:xy([lat,lon]),hydrant:color});
   for(const ll of network.rails)road({ll},true);
@@ -62,11 +66,14 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
   const crossing=xy([39.2518212,-84.4674834]);
   for(const side of [-1,1])insert({p:offset(crossing,side*8,side*5),crossbuck:true});
   function structure(b,p,ring){
-    const {type,number,levels,area,campus,front}=b;
+    const {type,number,levels,area,campus}=b;
     const height=campus?campusHeight(b):facadeHeight(type,levels,area);
     const sign=b.name?landmarkSign(b):null;
     const palette=Math.abs(Math.round(p[0]+p[1]))%4;
-    insert({p,ring,campus,front,height,sign,type,number,small:type==='house',palette});
+    const design=frontage(b,p,ring,height);
+    const site=sites[b.id];
+    insert({p,ring,campus,front:design?.front??b.front,height:design?.top??height,
+      design,site,sign,type,number,small:type==='house',palette});
     if(type==='church')insert({p,fixture:'spire'});
     if(type==='canopy'){
       // The island rows follow the long axis of the mapped canopy.
@@ -101,15 +108,23 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
     last=null;
     redraw();
   }).catch(()=>{}); // Small structures are optional when offline.
+  fetch('practice-parking.json').then(r=>r.json()).then(rows=>{
+    for(const row of rows)insert(parkedCar(row));
+    last=null;
+    redraw();
+  }).catch(()=>{}); // The practice network remains usable without scenery.
   let last,near;
   return p=>{
     if(last&&segment(last,p).len<40)return near;
     last=p;
-    const roads=[],buildings=[],decor=[],posts=[],pins=[],lots=[];
+    const roads=[],buildings=[],decor=[],posts=[],pins=[],lots=[],controls=[],cars=[];
     for(let i=cell(p[0])-3;i<=cell(p[0])+3;i++){
       for(let j=cell(p[1])-3;j<=cell(p[1])+3;j++){
         for(const o of cells.get(key(i,j))||[]){
-          if(segment(p,o.p).len<(o.ring?395:330))(o.lot?lots:o.ring?buildings:o.names?posts:o.hydrant?pins:o.crossbuck||o.fixture||o.pole?decor:roads).push(o);
+          if(segment(p,o.p).len>=(o.ring?395:330))continue;
+          const group=o.car?cars:o.arms?controls:o.lot?lots:o.ring?buildings:o.names?posts:o.hydrant?pins:
+            o.crossbuck||o.fixture||o.pole?decor:roads;
+          group.push(o);
         }
       }
     }
@@ -122,11 +137,11 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
         const side=(seed+i)%2?1:-1,d=side*(r.w+(pole?1.7:4+seed%5));
         const pos=mix(r.a,r.b,(i+.5)/Math.ceil(r.len/28));
         const q=offset(pos,r.x*d,r.z*d);
-        if(!nearRoad(q,apron)&&!roads.some(e=>nearRoad(q,e)))decor.push({p:q,pole,side,seed:seed+i,worn:r.worn,h:pole?8:6+seed%5});
+        if(!nearRoad(q,apron)&&!roads.some(e=>nearRoad(q,e))&&!cars.some(car=>segment(car.p,q).len<3.6))decor.push({p:q,pole,side,seed:seed+i,worn:r.worn,h:pole?8:6+seed%5});
       }
     }
     for(const pin of pins)decor.push({...pin,p:roadsidePosition(pin.p,roads)});
-    near={roads,buildings,decor,posts,lots};
+    near={roads,buildings,decor,posts,lots,controls,cars};
     return near;
   };
 }
@@ -135,6 +150,15 @@ export function createStreetScene(canvas,network,redraw){
   const {bay,exit}=stationApron(network);
   const apron={...segment(xy(bay),xy(exit)),w:13};
   const inWeatheredArea=weatheredArea(network,xy);
+  const train=freightTrain(network,xy);
+  // A street blade on the far side of the blocked crossing must not
+  // advertise a straight exit through the locomotive.
+  const engine=train.find(car=>car.freight==='diesel');
+  function beyondTrain(post){
+    if(!engine||segment(engine.p,eye).len>150)return false;
+    const side=q=>(q[0]-engine.p[0])*engine.v-(q[1]-engine.p[1])*engine.u;
+    return side(eye)*side(post.p)<0;
+  }
   const nearby=streetIndex(network,redraw,apron,inWeatheredArea);
   // Draw the world to a console-sized buffer. Text and small navigation
   // symbols are composited at native resolution so they stay legible.
@@ -179,6 +203,35 @@ export function createStreetScene(canvas,network,redraw){
     const at=(d,t)=>offset(r.a,r.x*d-r.z*t,r.z*d+r.x*t);
     ground(color,[at(l,start),at(right,start),at(right,end),at(l,end)]);
   }
+  function forecourt(o){
+    const [index,side,width,depth]=o.site;
+    if(o.design?.style==='depot'&&o.site[4]){
+      const [wall,span,run]=o.site.slice(4);
+      const dock=segment(o.ring[wall-1],o.ring[wall]),start=(dock.len-span)/2;
+      strip(dock,0,run*side,'#b6afa0',start,start+span);
+      for(let j=0;j<span;j+=4)strip(dock,0,run*side,'#867f72',start+j,start+j+.08);
+      strip(dock,side*(run-.5),side*(run-.32),'#f5be4b',start,start+span);
+    }
+    if(depth<1||width<1)return;
+    const edge=segment(o.ring[index-1],o.ring[index]);
+    const mid=edge.len/2,half=width/2;
+    const band=(color,lo,hi,start=-half,end=half)=>strip(edge,side*lo,side*hi,color,mid+start,mid+end);
+    const loading=['depot','factory','workshop'].includes(o.design?.style);
+    const parking=width>=14&&depth>=10;
+    band('#897d75',0,depth);
+    band(parking?'#777885':'#cfc0aa',0,depth-.2,-half+.15,half-.15);
+    band('#f2dfbf',0,Math.min(2.38,depth));
+    if(!parking)return;
+    // Walkway through the two parking rows, with a curb and wheel stops.
+    band('#f5e3bd',2.2,depth,-1.08,1.08);
+    band('#e9d5ad',2.4,2.64);
+    for(const s of [-1,1]){
+      for(let t=3;t<half;t+=3.2){
+        band(loading?'#ffce5d':'#fff6de',2.75,8.55,s*t,s*(t+.14));
+        if(t+3<half)band('#e9e0cc',3.04,3.36,s*(t+.72),s*(t+2.48));
+      }
+    }
+  }
   function firehouseDrive(){
     // Join the broad concrete pad to the edge of the Pike, leaving the road
     // surface and its lane markings visible over the end of the driveway.
@@ -214,7 +267,7 @@ export function createStreetScene(canvas,network,redraw){
       strip(r,side*(r.w+.4),side*(r.w+1.4),'#948f7e',t,t+1.2);
     }
   }
-  function pavement(roads,path,blocked){
+  function pavement(roads,path,props){
     const paved=roads.filter(r=>!r.rail);
     for(const r of paved){
       const margin=r.w+(r.w<3?.45:1.55);
@@ -238,8 +291,9 @@ export function createStreetScene(canvas,network,redraw){
           if(r.w>6)for(let t=0;t<r.len;t+=10)strip(r,r.w*.49*side,r.w*.51*side,'#faf7e9',t,Math.min(r.len,t+3.2));
         }
       }
-      if(blocked&&r.closure)strip(r,-r.w,r.w,'#dc5339',r.len*.5,r.len*.5+.8);
+
     }
+    for(const {w,line} of props)strip(segment(line(.18),line(w-.2)),-.22,.22,'#fff9e2');
     let next=1;
     for(let i=1;i<path.length;i++){
       const r=segment(path[i-1],path[i]);
@@ -297,8 +351,30 @@ export function createStreetScene(canvas,network,redraw){
     panel('#fff',.14,.32,.13,.87);
     panel('#fff',-.17,.17,.42,.59);
   }
-  function wall({a,b,building:o,front}){
+  function wall({a,b,building:o,front,loadingWidth}){
     const da=depth(a),db=depth(b),worn=o.worn;
+    if(o.design){
+      // Anchor bays to the full wall even as one end passes the windshield.
+      const r=segment(a,b),sun=r.x*r.z>0;
+      const left=da<.6?(.6-da)/(db-da):0,right=db<.6?(da-.6)/(da-db):1;
+      const draw=(color,l,h,y1,y2)=>{
+        const start=Math.max(l,left),end=Math.min(h,right);
+        if(start>=end)return;
+        const u=mix(a,b,start),v=mix(a,b,end);
+        polygon(color,[project(u,y1),project(v,y1),project(v,y2),project(u,y2)]);
+      };
+      const triangle=(color,mid,radius,y1,y2)=>{
+        const start=Math.max(mid-radius,left),end=Math.min(mid+radius,right);
+        if(start>=end)return;
+        const at=t=>project(mix(a,b,t),y1+(y2-y1)*(1-Math.abs(t-mid)/radius));
+        const points=[project(mix(a,b,start),y1),project(mix(a,b,end),y1),at(end)];
+        if(mid>start&&mid<end)points.push(at(mid));
+        polygon(color,[...points,at(start)]);
+      };
+      const detail=Math.min(da,db)<155&&Math.abs(project(mix(a,b,left))[0]-project(mix(a,b,right))[0])>5;
+      drawFrontage(o.design,front,o.height,r.len,sun,o.sign?.background,draw,triangle,detail,loadingWidth);
+      return;
+    }
     if(da<.6)a=mix(a,b,(.6-da)/(db-da));
     if(db<.6)b=mix(b,a,(.6-db)/(da-db));
     const top=o.height;
@@ -385,6 +461,16 @@ export function createStreetScene(canvas,network,redraw){
     const [x,y]=project(p),u=f/d;
     ctx.save();ctx.translate(x,y);
     ctx.fillStyle='#59656e';ctx.fillRect(-.09*u,-4*u,.18*u,4*u);
+    if(blocked){
+      const side=x>cx?-1:1;
+      ctx.save();ctx.scale(side,1);
+      ctx.fillStyle='#22293e';ctx.fillRect(-.12*u,-1.24*u,5.45*u,.35*u);
+      ctx.fillStyle='#fff6dd';ctx.fillRect(0,-1.22*u,5.3*u,.26*u);
+      ctx.fillStyle='#ee3826';
+      for(let j=.15;j<5.2;j+=.96)ctx.fillRect(j*u,-1.22*u,.46*u,.26*u);
+      for(const j of [1,3,5])oval('#ff2419',j*u,-1.3*u,.1*u,.12*u);
+      ctx.restore();
+    }
     ctx.translate(0,-3.55*u);
     for(const sign of [-1,1]){
       ctx.save();ctx.rotate(sign*.62);
@@ -392,7 +478,7 @@ export function createStreetScene(canvas,network,redraw){
       ctx.fillStyle='#fff9e8';ctx.fillRect(-1.3*u,-.16*u,2.6*u,.32*u);
       ctx.restore();
       oval('#2c3338',sign*.3*u,1.1*u,.29*u,.29*u);
-      oval(blocked?'#ff3824':'#7b2425',sign*.3*u,1.1*u,.18*u,.18*u);
+      oval(blocked&&sign===(Math.floor(performance.now()/650)%2?1:-1)?'#ff3824':'#7b2425',sign*.3*u,1.1*u,.18*u,.18*u);
     }
     ctx.restore();
   }
@@ -427,7 +513,7 @@ export function createStreetScene(canvas,network,redraw){
     ctx.font='900 '+Math.round(sh*.54)+'px system-ui';
     ctx.fillText(exit.compass,x+(right?(bw-sh*.92)/2:(bw+sh*.92)/2),y+sh*.5,bw-sh);
   }
-  function streetSigns(posts,atBay,heading,node,selectedEdge,blocked){
+  function streetSigns(posts,atBay,heading,node,selectedEdge,blocked,controls){
     const used=[],seen=new Set();
     const candidates=posts.map(o=>({...o,d:depth(o.p)})).filter(o=>
       o.d>4&&o.d<105&&(o.junction===node||Math.abs(across(o.p))*f<o.d*w*.48));
@@ -450,8 +536,13 @@ export function createStreetScene(canvas,network,redraw){
         row.width=Math.min(w*.77,Math.min(w*.43,ctx.measureText(row.name).width+18)+tab*tabs);
       }
       const sw=Math.max(...rows.map(row=>row.width)),height=rows.length*sh;
-      const x=atBay?w/2:Math.min(w*.94-sw/2,Math.max(w*.06+sw/2,ax));
+      let x=atBay?w/2:Math.min(w*.94-sw/2,Math.max(w*.06+sw/2,ax));
       const top=atBay?Math.max(67,h*.32-sh-12):Math.max(w<480?82:69,Math.min(sky-34,project(p,3.6)[1])-height);
+      const overlaps=u=>controls.some(b=>Math.abs(b.x-u)<(sw+b.sw)/2+4&&Math.abs(b.y-top-height/2)<(height+b.sh)/2+4);
+      if(!atBay&&overlaps(x)){
+        const options=[w*.055+sw/2,w*.945-sw/2].filter(u=>!overlaps(u));
+        if(options.length)x=options.sort((a,b)=>Math.abs(a-x)-Math.abs(b-x))[0];
+      }
       if(used.some(b=>Math.abs(b.x-x)<(sw+b.sw)/2+12))continue;
       seen.add(junction);
       used.push({x,y:top+height/2,sw,sh:height});
@@ -579,7 +670,7 @@ export function createStreetScene(canvas,network,redraw){
     }
     heading=(heading+look+360)%360;
     dx=Math.sin(heading*rad);dz=Math.cos(heading*rad);
-    const {roads,buildings,decor,posts,lots}=nearby(p);
+    const {roads,buildings,decor,posts,lots,controls,cars}=nearby(p);
     worn=inWeatheredArea(eye);
     const visible=(p,radius)=>depth(p)>-radius&&Math.abs(across(p))<depth(p)*cx/f+radius*2;
     landscape.backdrop(ctx,w,h,sky,heading,worn);
@@ -592,6 +683,12 @@ export function createStreetScene(canvas,network,redraw){
       }
     }
     for(const o of buildings){
+      if(o.type==='industrial'&&visible(o.p,120)){
+        for(let i=1;i<o.ring.length;i++){
+          const wall=segment(o.ring[i-1],o.ring[i]);
+          strip(wall,-2,2,'#c9bda8',-1,wall.len+1);
+        }
+      }
       if(o.type==='canopy'){
         ground('#bebbbb',o.ring.map(q=>mix(o.p,q,1.7)));
       }
@@ -616,7 +713,17 @@ export function createStreetScene(canvas,network,redraw){
         strip(foundation,-4,4,'#c8c1ac',-2,foundation.len+2);
       }
     }
-    pavement(roads.filter(r=>visible(r.p,r.len*.5+12)),path.map(xy),blocked);
+    for(const o of buildings){
+      if(o.site&&visible(o.p,125))forecourt(o);
+    }
+    for(const car of cars){
+      if(!car.pad||!visible(car.p,12))continue;
+      const drive=segment(...car.pad);
+      strip(drive,-1.75,1.75,worn?'#988579':'#b9b5a3');
+      strip(drive,-1.57,1.57,worn?'#c2a991':'#e1d4bf');
+    }
+    const props=approachProps(controls,heading,eye,width);
+    pavement(roads.filter(r=>visible(r.p,r.len*.5+12)),path.map(xy),props);
     landscape.grain(ctx,w,h,sky,f,eye,dx,dz);
     const items=[],signs=[];
     for(const o of buildings){
@@ -629,8 +736,16 @@ export function createStreetScene(canvas,network,redraw){
         const a=o.ring[i-1],b=o.ring[i],da=depth(a),db=depth(b);
         if(Math.max(da,db)<.6||Math.min(da,db)>270)continue;
         if(across(a)>da*cx/f&&across(b)>db*cx/f||across(a)<-da*cx/f&&across(b)<-db*cx/f)continue;
-        items.push({a,b,building:o,front:i===o.front,d:(Math.max(.6,da)+Math.max(.6,db))/2});
+        items.push({a,b,building:o,front:i===o.front,loadingWidth:i===o.site?.[4]?o.site[5]:0,d:(Math.max(.6,da)+Math.max(.6,db))/2});
       }
+    }
+    for(const car of cars){
+      const d=depth(car.p);
+      if(d>3&&d<135&&visible(car.p,3))items.push({...car,d});
+    }
+    if(blocked)for(const car of train){
+      const d=depth(car.p);
+      if(d<265&&visible(car.p,11))items.push({...car,d});
     }
     for(const o of decor){
       const d=depth(o.p);
@@ -640,6 +755,8 @@ export function createStreetScene(canvas,network,redraw){
     for(const o of items.sort((a,b)=>b.d-a.d)){
       ctx.globalAlpha=Math.max(0,Math.min(1,(280-o.d)/120));
       if(o.building)wall(o);
+      else if(o.freight)drawFreight(o,eye,project,depth,polygon,oval);
+      else if(o.car)drawCar(o,eye,project,polygon,oval);
       else if(o.fixture)roadsideFixture(ctx,o.fixture,...project(o.p),f/o.d,o.accent);
       else if(o.hydrant)hydrant(o);
       else if(o.crossbuck)railSign(o,blocked);
@@ -650,8 +767,12 @@ export function createStreetScene(canvas,network,redraw){
     ctx.setTransform(ratio,0,0,ratio,0,0);
     ctx.imageSmoothingEnabled=false;
     ctx.drawImage(world,0,0,w,h);
-    const used=names&&!arrivedCampus?streetSigns(posts,approach&&!look&&segment(p,apron.a).len<5,heading,junction,selectedEdge,blocked):[];
+    const occupied=arrivedCampus?[]:drawControls(ctx,props,project,depth,f,w,sky);
+    const used=names&&!arrivedCampus?streetSigns(blocked?posts.filter(post=>!beyondTrain(post)):posts,approach&&!look&&segment(p,apron.a).len<5,heading,junction,selectedEdge,blocked,occupied):[];
+    used.push(...occupied);
     labels(signs,used);
     if(numbers&&!arrivedCampus)numberPlates(items,used);
+    if(blocked&&items.some(item=>item.crossbuck))return 650;
+    return occupied.length>0&&props.some(({stop,control})=>control.beacon||!stop&&control.kind!=='emergency')?1000:0;
   };
 }

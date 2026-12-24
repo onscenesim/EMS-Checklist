@@ -77,7 +77,7 @@ export function driverView(element,network) {
   const pin=element.querySelector('.driver-pin'),info=element.querySelector('.driver-info');
   const rate=element.querySelector('.driver-rate');
   const band=element.querySelector('.driver-wheel-band'),needle=element.querySelector('.driver-needle');
-  let state,ride,animation,paused=false,elapsed,last;
+  let state,ride,animation,paused=false,elapsed,last,signalTimer;
   const resize=new ResizeObserver(paint);
   resize.observe(canvas);
   const lookButtons=element.querySelectorAll('[data-look]');
@@ -94,6 +94,7 @@ export function driverView(element,network) {
   }
   for(const button of lookButtons)button.onclick=()=>glance(Number(button.dataset.look));
   function paint(){
+    clearTimeout(signalTimer);
     if(!state||element.hidden||!canvas.clientWidth)return;
     const frame=ride?ride.track.atDistance(ride.traveled,ride.speed,elapsed):state;
     const {position,heading,mph,path}=frame;
@@ -123,8 +124,9 @@ export function driverView(element,network) {
       pin.querySelector('i').style.transform='rotate('+angle(heading+look,bearing(position,state.target))+'deg)';
       pin.querySelector('span').textContent=d<2?'Arrived':d>1609?(d/1609).toFixed(1)+' mi':Math.round(d*3.28)+' ft';
     }
-    scene({...state,position,heading,path,look,corner:frame.corner,
+    const period=scene({...state,position,heading,path,look,corner:frame.corner,
       junction:plan?.turn?.node??state.junction,selectedEdge:plan?.turn?.choice.edge??state.selectedEdge});
+    if(period&&!ride)signalTimer=setTimeout(paint,period+10-performance.now()%period);
   }
   function tick(now){
     const dt=Math.max(0,Math.min(.1,(now-last)/1000))*Number(rate.value);
@@ -177,6 +179,6 @@ export function driverView(element,network) {
     get moving(){return !!ride;},
     get paused(){return paused;},
     finish,cancel,
-    destroy(){cancel();resize.disconnect();state=null;}
+    destroy(){cancel();clearTimeout(signalTimer);resize.disconnect();state=null;}
   };
 }

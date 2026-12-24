@@ -21,13 +21,11 @@ export function facade(type,top,len,sun,accent,face,triangle,detail){
   }
   const brick=sun?'#d47948':'#a44b38';
   const cream=sun?'#fff1d1':'#d4c5b2';
-  const metal=sun?'#cad4db':'#91a1b5';
-  const warehouse=type==='industrial'||type==='garage';
   const masonry=['church','school','civic','fire','apartments'].includes(type);
-  face(warehouse?metal:masonry?brick:cream,0,1,0,top);
+  face(masonry?brick:cream,0,1,0,top);
   face('#5f5154',0,1,0,.36);
   face('#483c4b',0,1,top-.65,top);
-  face(accent||(warehouse?'#44647b':'#734532'),0,1,top-.55,top);
+  face(accent||'#734532',0,1,top-.55,top);
   face('#fff1db',0,1,top-.15,top);
   if(!detail||len<2)return;
   if(type==='church'){
@@ -45,13 +43,13 @@ export function facade(type,top,len,sun,accent,face,triangle,detail){
     }
     return;
   }
-  if(warehouse||type==='fire'){
-    const bay=type==='fire',columns=Math.max(1,Math.floor(len/(bay?5.7:8)));
+  if(type==='fire'){
+    const columns=Math.max(1,Math.floor(len/5.7));
     for(let i=0;i<columns;i++){
-      const x=(i+.5)*len/columns,r=Math.min(2,len/columns*.4),y=bay?4.7:Math.min(4,top-.8);
+      const x=(i+.5)*len/columns,r=Math.min(2,len/columns*.4),y=4.7;
       panel('#44455b',x-r-.14,x+r+.14,0,y+.16);
-      panel(bay?'#a22924':'#8993a0',x-r,x+r,0,y);
-      for(let j=.5;j<y;j+=.55)panel(bay?'#ee5540':'#b9c8d0',x-r,x+r,j-.22,j);
+      panel('#a22924',x-r,x+r,0,y);
+      for(let j=.5;j<y;j+=.55)panel('#ee5540',x-r,x+r,j-.22,j);
       panel('#1d3851',x-r,x+r,y*.51,y*.74);
       for(let j=-1;j<=1;j++)panel('#83c9e4',x+r*(j*.63-.26),x+r*(j*.63+.26),y*.58,y*.69);
     }

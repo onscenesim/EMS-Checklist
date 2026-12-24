@@ -1,0 +1,56 @@
+import {chromium} from '/Users/WorkSchool/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {createNetwork,newTrip} from '../dist/district-practice-engine.js';
+const network=createNetwork(JSON.parse(readFileSync(new URL('../dist/practice-network.json',import.meta.url))));
+const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1050}});
+ const errors=[];
+ page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+ page.setDefaultTimeout(10000);
+ const cab=page.locator('#practice-driver');
+ await page.addInitScript(()=>{
+   const proto=CanvasRenderingContext2D.prototype,original=proto.fillText;
+   window.labels=[];
+   const fill=proto.fill;
+   proto.fill=function(...args){
+     if(this.fillStyle==='#ffbd30'&&this.canvas.closest('#practice-driver'))window.signalDrawn=true;
+     if(this.fillStyle==='#1a2132')window.carDrawn=true;
+     return fill.apply(this,args);
+   };
+   proto.fillText=function(...args){if(this.canvas.closest('#practice-driver'))window.labels.push(args[0]);return original.apply(this,args);};
+ });
+ await page.goto('http://127.0.0.1:4173/#learn-district');
+ const open=async(node,heading,filename)=>{
+   const trip=newTrip(network,{destination:'lincoln-fd--main',rng:()=>.8});
+   trip.node=node;trip.heading=heading;trip.origin={...trip.origin,node,stationExit:false};
+   await page.evaluate(trip=>sessionStorage.setItem('woodlawn-district-practice-v2',JSON.stringify({trip,inCab:true})),trip);
+   await page.reload();
+   await cab.waitFor();
+   await page.waitForLoadState('networkidle');
+   if(process.env.PREVIEW_DIR)await cab.screenshot({path:process.env.PREVIEW_DIR+'/'+filename+'.png'});
+   const labels=await page.evaluate(()=>[...new Set(window.labels)]);
+   console.log(filename,node,labels);
+   return labels;
+ };
+ await cab.waitFor();
+ await open(7509,5,'signal');
+ assert.ok(await page.evaluate(()=>window.signalDrawn));
+ const stop=await open(7347,96,'all-way');
+ assert.ok(stop.includes('STOP')&&stop.includes('ALL WAY'));
+ const minor=await open(12452,273,'west');
+ assert.ok(minor.includes('STOP')&&!minor.includes('ALL WAY'));
+ const reverse=await open(12452,93,'east');
+ assert.ok(!reverse.includes('STOP'));
+ await open(9973,92,'matthews');
+ assert.ok(await page.evaluate(()=>window.carDrawn));
+ await open(23049,274,'parking');
+ assert.ok(await page.evaluate(()=>window.carDrawn));
+ await open(7505,5,'pike');
+ await page.setViewportSize({width:390,height:844});
+ await open(7509,5,'phone-signal');
+ assert.ok(await page.evaluate(()=>window.signalDrawn));
+ await open(7347,96,'phone-stop');
+ assert.deepEqual(errors,[]);
+}finally{await browser.close();}

@@ -24,6 +24,10 @@ try{
  };
  await page.goto('http://127.0.0.1:4173/#learn-district');
  await page.locator('#practice-overhead').waitFor();
+ assert.equal(await cab.isVisible(),true);
+ await page.click('#practice-overhead');
+ await page.reload();
+ await page.locator('#practice-overhead').waitFor();
  assert.equal(await cab.isVisible(),false);
  await page.click('#practice-cab');
  await cab.waitFor();
@@ -69,12 +73,15 @@ try{
  await page.waitForTimeout(480);
  await press('ArrowUp');
  assert.equal(await page.locator('[data-drive="go"]').textContent(),'↑ Resume');
- const paused=await cab.locator('canvas').screenshot();
+ // Compare the actual frame. A screenshot can scroll a partly clipped
+ // cab into view after a mobile-to-desktop resize.
+ const frame=()=>cab.locator('canvas').evaluate(c=>c.toDataURL());
+ const paused=await frame();
  await page.waitForTimeout(200);
- assert.ok(paused.equals(await cab.locator('canvas').screenshot()));
+ assert.ok(paused===await frame());
  await press('ArrowUp');
  await page.waitForTimeout(300);
- assert.ok(!paused.equals(await cab.locator('canvas').screenshot()));
+ assert.ok(paused!==await frame());
  await page.click('#practice-overhead');
  drive(network,trip,choice);
  assert.equal((await state()).trip.node,trip.node);
@@ -95,20 +102,24 @@ try{
  pike.node=10825;pike.heading=4;pike.origin={...pike.origin,node:pike.node,stationExit:false};
  await open(pike);
  await preview('pike');
- const forward=await cab.locator('canvas').screenshot();
+ // Compare camera and landmark changes at the same signal phase.
+ await page.evaluate(()=>{const time=performance.now();performance.now=()=>time;});
+ await page.click('#practice-cab');
+ const forward=await frame();
  await page.click('[data-look="75"]');
  await preview('right');
- assert.ok(!forward.equals(await cab.locator('canvas').screenshot()));
+ assert.ok(forward!==await frame());
  await page.click('[data-look="75"]');
- assert.ok(forward.equals(await cab.locator('canvas').screenshot()));
+ assert.ok(forward===await frame());
  await preview('controls',page.locator('.practice-main'));
  assert.equal(await page.locator('.driver-pin').isVisible(),false);
  await page.check('#practice-reveal');
  assert.equal(await page.locator('.driver-pin').isVisible(),true);
  await page.uncheck('#practice-reveal');
- const signs=await cab.locator('canvas').screenshot();
+ const signs=await frame();
  await page.uncheck('#practice-landmarks');
- assert.ok(!signs.equals(await cab.locator('canvas').screenshot()));
+ assert.ok(signs!==await frame());
+ await page.evaluate(()=>{delete performance.now;});
  await page.check('#practice-landmarks');
  await page.uncheck('#practice-names');
  assert.doesNotMatch(await page.locator('.driver-info').innerText(),/Springfield/);

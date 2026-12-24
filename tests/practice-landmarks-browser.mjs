@@ -30,11 +30,12 @@ try{
   const trip=newTrip(network,{destination:'lincoln-fd--main',rng:()=>.8});
   trip.node=network.nodes.reduce((best,p,i)=>distance(p,ll)<distance(network.nodes[best],ll)?i:best,0);
   trip.origin={...trip.origin,node:trip.node,stationExit:false};
-  await page.evaluate(({trip,key})=>sessionStorage.setItem(key,JSON.stringify({trip,names:true})),{trip,key});
+  await page.evaluate(({trip,key})=>sessionStorage.setItem(key,JSON.stringify({trip,names:true,inCab:false})),{trip,key});
   await page.reload();
   await map.locator('.practice-unit').waitFor();
  };
  await page.goto('http://127.0.0.1:4173/#learn-district');
+ await page.click('#practice-overhead');
  await map.locator('[data-landmark="Dairy Queen"]').waitFor();
  await checkSigns();
  assert.equal(await raised.isChecked(),false);
