@@ -875,35 +875,43 @@ main.stopwatch-screen{position:fixed;inset:0;z-index:30;width:100%;height:100vh;
 #practice-driver{position:absolute;inset:0;overflow:hidden;background:#182938;outline-offset:-3px;isolation:isolate}
 #practice-driver:focus-visible{outline:3px solid #ffcf56}
 #practice-driver canvas,.driver-glass{position:absolute;inset:0;width:100%;height:100%}
-.driver-glass{background:linear-gradient(#08213580,transparent 22%),url("practice-cab.svg") center bottom/100% 43% no-repeat;box-shadow:inset 0 6px 0 #15232e;pointer-events:none}
-.driver-glass:before,.driver-glass:after{content:"";position:absolute;top:0;width:6%;height:88%;background:linear-gradient(90deg,#121c28 65%,#435263 85%,#142332);clip-path:polygon(0 0,100% 0,0 100%)}
+.driver-glass{background:linear-gradient(#19258533,transparent 14%),url("practice-cab.svg") center bottom/100% 43% no-repeat;box-shadow:inset 0 6px 0 #15232e;pointer-events:none}
+.driver-glass svg{position:absolute;bottom:0;left:0;width:100%;height:43%}
+.driver-glass:before,.driver-glass:after{content:"";position:absolute;top:0;width:6%;height:88%;background:linear-gradient(90deg,#101332 52%,#293669 53% 73%,#7186b3 74% 88%,#15182d 89%);clip-path:polygon(0 0,100% 0,0 100%)}
 .driver-glass:after{right:0;transform:scaleX(-1)}
-.driver-nav,.driver-pin{position:absolute;top:15px;left:50%;transform:translateX(-50%);display:flex;align-items:center;max-width:86%;background:#0c2234ee;color:#fff;border:1px solid #ffffff42;box-shadow:0 2px 6px #00112330;border-radius:10px;font-size:14px;font-weight:700;line-height:1.3}
-.driver-nav{width:max-content;padding:9px 15px;gap:11px}
-.driver-compass{color:#ffda57;padding-right:11px;border-right:1px solid #ffffff66}
+.driver-nav,.driver-pin{position:absolute;top:15px;left:50%;transform:translateX(-50%);display:flex;align-items:center;max-width:86%;background:linear-gradient(#2746a2,#112260);color:#fff;border:2px solid #101733;box-shadow:inset 0 2px #829bff,0 3px #0c102e,0 5px 0 #13225e52;border-radius:13px;font-size:15px;font-weight:900;text-shadow:1px 2px #060629;line-height:1.3}
+#practice-driver{font-family:"Arial Rounded MT Bold",system-ui,sans-serif}
+.driver-nav{width:max-content;padding:6px 15px 6px 7px;gap:10px}
+.driver-info{letter-spacing:.15px}
+.driver-dashboard :is(select,button),.driver-exit button,.driver-look{transition:transform .1s}
+.driver-dashboard :is(select,button):active,.driver-exit button:active,.driver-look:active{transform:translateY(2px)}
+.driver-compass{display:grid;place-items:center;min-width:32px;height:30px;padding:0 4px;line-height:1;background:linear-gradient(#fff79d,#ffcf15 55%,#ff8b0c);border-radius:8px;color:#301d41;font-size:16px;text-shadow:0 1px #fff2aa;box-shadow:inset 0 2px #fffbc4,0 2px #923c14}
 .driver-pin{top:auto;bottom:26%;gap:6px;padding:4px 12px;border-radius:24px;background:#a9322a}
 .driver-pin i{font-size:20px;font-style:normal}
 .driver-dashboard{position:absolute;inset:auto 2% 0;height:12%;display:flex;align-items:center;justify-content:space-between;color:white;font-variant-numeric:tabular-nums}
-.driver-speed{display:flex;align-items:baseline;gap:6px;position:absolute;left:50%;bottom:6%;transform:translateX(-50%);font-size:10px;color:#a2eaeb;letter-spacing:1px;font-weight:800;line-height:1.1}
-.driver-speed b{color:white;font-size:30px}
-.driver-dashboard :is(button,select){width:auto;max-width:32%;min-height:36px;padding:6px 8px;font:inherit;font-size:12px;font-weight:700;color:white;background:#162839;border:1px solid #677c8d;border-radius:7px;cursor:pointer}
-.driver-unit{font-size:11px;letter-spacing:2px;font-weight:800;color:#b7cad6;margin-right:3%}
+.driver-speed{display:flex;align-items:baseline;gap:6px;position:absolute;left:50%;bottom:6%;transform:translateX(-50%);font-size:10px;color:#ffdc3a;letter-spacing:1px;font-weight:900;line-height:1.1}
+.driver-speed b{color:white;font:italic 1000 30px/1 system-ui;text-shadow:2px 2px #4365bc}
+.driver-dashboard :is(button,select){width:auto;max-width:32%;min-height:36px;padding:6px 8px;font:inherit;font-size:12px;font-weight:800;color:white;background:#282f61;border:2px solid #8191ce;border-radius:8px;box-shadow:0 2px #080e26;cursor:pointer}
+.driver-unit svg{width:22px;height:22px;filter:drop-shadow(1px 2px #101330)}
+.driver-unit{display:flex;align-items:center;gap:6px;font-size:13px;letter-spacing:1px;font-style:italic;font-weight:1000;color:#ffdf3b;text-shadow:1px 2px #974110,2px 3px #0b0e2d;margin-right:3%}
 #practice-driver:not(.in-motion) .driver-skip,.in-motion .driver-unit{display:none}
 @media(max-width:600px){
- .driver-nav{font-size:12px;padding:8px 10px;gap:7px}
- .driver-compass{padding-right:7px}
+ .driver-nav{font-size:12px;padding:5px 10px 5px 5px;gap:7px}
+ .driver-compass{font-size:13px;min-width:26px;height:25px}
  .driver-speed{align-items:center;flex-direction:column;gap:0;font-size:9px}
  .driver-speed b{font-size:22px}
+ .driver-unit{font-size:11px;margin-right:0;gap:3px;background:#171e44;padding:4px;border-radius:5px}
+ .driver-unit svg{width:17px;height:17px}
  .driver-dashboard :is(button,select){font-size:11px;padding:5px}
 }
-.driver-look{position:absolute;bottom:26%;left:4%;min-height:38px;padding:7px 12px;border:1px solid #fff9;border-radius:18px;background:#132838c9;color:white;font:inherit;font-weight:700;font-size:12px;cursor:pointer}
+.driver-look{position:absolute;bottom:26%;left:4%;min-height:38px;padding:7px 12px;border:2px solid #0e1332;border-radius:12px;background:linear-gradient(#435cb1,#183377);box-shadow:0 3px #101339,inset 0 2px #96bfff;color:white;text-shadow:0 2px #11152d;font:inherit;font-weight:900;font-size:13px;cursor:pointer}
 .driver-look[data-look="75"]{left:auto;right:4%}
-.driver-look[aria-pressed=true]{background:#fff;color:#13354c}
+.driver-look[aria-pressed=true]{background:#fff7c4;color:#302451;text-shadow:none;box-shadow:0 3px #101339,inset 0 2px #fff}
 .in-motion .driver-look,body:has(.is-driving-view) ems-eight-ball[floating]{display:none}
 .driver-exit{position:absolute;top:32%;left:9%;right:9%;display:flex;justify-content:space-between;pointer-events:none}
 .driver-exit[hidden],.in-motion .driver-exit,.looking .driver-exit{display:none}
-.driver-exit button{pointer-events:auto;min-height:41px;padding:7px 15px;font:inherit;font-size:14px;font-weight:800;border:2px solid white;box-shadow:0 3px 8px #13283842;border-radius:10px;background:#153750;color:white;cursor:pointer}
-.driver-exit button[aria-pressed=true]{background:#ffda44;border-color:#fff6c7;color:#493406}
+.driver-exit button{pointer-events:auto;min-height:41px;padding:7px 15px;font:inherit;font-size:15px;font-weight:900;border:2px solid #141130;box-shadow:0 4px #101333,inset 0 3px #98ccff;border-radius:12px;background:linear-gradient(#378dff,#1640a2);color:white;text-shadow:0 2px #142267;cursor:pointer}
+.driver-exit button[aria-pressed=true]{background:linear-gradient(#fff47a,#ffc113 65%,#ff9016);box-shadow:0 4px #6f2611,inset 0 3px #fffcc0;color:#28143b;text-shadow:0 1px #ffffaf}
 @media(max-width:520px){.driver-exit button{font-size:12px;padding:6px 10px}}
 #hydrant-note{background:#eef5fc;color:#294e6d;border-inline:1px solid #d9e1e7;padding:6px 12px;font-size:11px;line-height:1.45}
 .practice-hydrant svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 1px #17395755)}

@@ -1,3 +1,4 @@
+import {angle} from './district-practice-engine.js';
 import {practiceHydrants,hydrantColors} from './practice-hydrants.js';
 
 export function mapHydrants(map,L,layer){
@@ -46,6 +47,28 @@ export function weatheredArea(network,xy){
     }
     return inside;
   };
+}
+
+// One panel per named street. Keep both arrowheads on two-way cross
+// streets, but only sign exits available in the practice network.
+export function signDirections(choices,names,heading,selectedEdge){
+  const rows=new Map();
+  for(const c of choices){
+    if(!names.includes(c.name))continue;
+    const selected=c.edge===selectedEdge;
+    const delta=angle(heading,c.heading);
+    if(Math.abs(delta)>150&&!selected)continue;
+    const compass=['N','NE','E','SE','S','SW','W','NW'][Math.round(c.heading/45)%8];
+    const rotation=Math.abs(delta)<25?0:Math.round(delta/45)*45;
+    const side=rotation>0&&rotation<180?'right':'left';
+    const row=rows.get(c.name)||{name:c.name};
+    if(row[side]&&!selected){
+      if(row[side].selected||Math.abs(row[side].rotation)<=Math.abs(rotation))continue;
+    }
+    row[side]={rotation,compass,selected};
+    rows.set(c.name,row);
+  }
+  return [...rows.values()];
 }
 
 // Combine both ends of named roads, including incoming one-way streets.

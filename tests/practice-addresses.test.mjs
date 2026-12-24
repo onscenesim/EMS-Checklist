@@ -79,3 +79,12 @@ test('address enrichment rejects distant matches and cannot add a point on a roa
  addPracticeAddresses(data,supplement);
  assert.equal(JSON.stringify({nodes:data.nodes,edges:data.edges,targets:data.targets,revision:data.revision}),before,'refresh must preserve targets and graph');
 });
+
+test('new practice defaults to a random address, retaining explicit landmark destinations',()=>{
+ const n=fixture();
+ const trip=newTrip(n,{rng:()=>0});
+ assert.equal(trip.mode,'address');
+ assert.equal(trip.call.kind,'address');
+ n.targets.push({id:'landmark',kind:'landmark',node:1});
+ assert.equal(newTrip(n,{destination:'landmark'}).mode,'landmark');
+});

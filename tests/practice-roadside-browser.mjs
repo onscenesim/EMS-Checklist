@@ -8,7 +8,7 @@ try{
  const page=await browser.newPage({viewport:{width:1440,height:1050}});
  const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
- page.setDefaultTimeout(6000);
+ page.setDefaultTimeout(10000);
  const cab=page.locator('#practice-driver'),map=page.locator('#practice-map'),pins=page.locator('#practice-hydrants');
  const preview=async(name,el=cab)=>{
    if(process.env.PREVIEW_DIR)await el.screenshot({path:process.env.PREVIEW_DIR+'/'+name+'.png'});
@@ -31,6 +31,22 @@ try{
  await open(10270,96);await preview('past-tracks');
  await open(7347,95);await preview('wayne');
  await open(9973,92);await preview('matthews');
+ const screen=()=>cab.locator('canvas').evaluate(c=>c.toDataURL());
+ const straight=await screen();
+ await page.keyboard.press('ArrowLeft');
+ assert.match(await cab.locator('.driver-info').textContent(),/left.*Douglas Street/);
+ assert.ok(await screen()!==straight);
+ assert.equal(await cab.locator('.driver-compass').textContent(),'E');
+ await preview('left');
+ await page.click('[data-look="-75"]');
+ await preview('looking');
+ await page.click('[data-look="-75"]');
+ await page.selectOption('.driver-rate','1');
+ await page.keyboard.press('ArrowUp');
+ await page.waitForFunction(()=>Number(document.querySelector('.driver-wheel-band').getAttribute('stroke-dashoffset'))>-200);
+ await preview('turn');
+ await page.click('.driver-skip');
+ assert.equal(await cab.locator('.driver-compass').textContent(),'N');
  await open(12430,92);await preview('lincoln');
  const canvas=cab.locator('canvas'),pixels=()=>canvas.evaluate(c=>c.toDataURL()),normal=await pixels();
  await page.uncheck('#practice-names');

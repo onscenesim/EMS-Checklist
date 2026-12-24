@@ -43,20 +43,25 @@ export function drivingTrack(points, incoming, highway=false, approach=null) {
       return {position,heading:incoming,mph,remaining:total-traveled,path:[position,...line]};
     }
     const position=location(s);
-    let heading=incoming,corner;
+    let heading=incoming,corner,steer=0;
     if(seconds<turnTime){
       const k=seconds/turnTime;
       heading+=turn*k*k*(3-2*k);
+      steer=turn*Math.sin(Math.PI*k);
     }else if(length){
       const window=Math.min(5,s+.01,length-s+.01);
       heading=bearing(location(s-window),location(s+window));
       if(s<bend){
         const k=s/bend;
         corner={incoming,origin:line[0],exit:location(bend),exitHeading:heading,k};
+        steer=angle(incoming,heading)*Math.sin(Math.PI*k);
         heading=incoming+angle(incoming,heading)*k*k*(3-2*k);
+      }else if(s>0&&s<length){
+        const reach=Math.min(7,s,length-s);
+        steer=angle(bearing(location(s-reach),position),bearing(position,location(s+reach)));
       }
     }
-    return {position,corner,heading:(heading+360)%360,mph,
+    return {position,corner,heading:(heading+360)%360,mph,steer,
       remaining:length-s,path:[position,...line.filter((_,i)=>at[i]>s)]};
   }
   return {frame,duration:duration+turnTime};
@@ -68,6 +73,7 @@ export function driverView(element,network) {
   const speed=element.querySelector('.driver-speed b'), compass=element.querySelector('.driver-compass');
   const pin=element.querySelector('.driver-pin'),info=element.querySelector('.driver-info');
   const rate=element.querySelector('.driver-rate');
+  const band=element.querySelector('.driver-wheel-band'),needle=element.querySelector('.driver-needle');
   let state,ride,animation,paused=false,elapsed,last;
   const resize=new ResizeObserver(paint);
   resize.observe(canvas);
@@ -89,10 +95,13 @@ export function driverView(element,network) {
     const frame=ride?ride.track.frame(elapsed):state;
     const {position,heading,mph,path}=frame;
     const direction=['N','NE','E','SE','S','SW','W','NW'][Math.round((heading+look+360)/45)%8];
-    speed.textContent=paused?0:mph||0;
+    const indicated=paused?0:mph||0;
+    speed.textContent=indicated;
+    band.setAttribute('stroke-dashoffset',-240.5-Math.max(-210,Math.min(210,(frame.steer||0)*1.7)));
+    needle.setAttribute('stroke-dashoffset',-Math.min(98,indicated*1.4));
     compass.textContent=direction;
     const feet=Math.max(1,Math.round((frame.remaining??0)*3.28084));
-    info.textContent=ride?(paused?'Braked · ↑ Resume':(state.names?state.road:direction)+' · '+feet+' ft to stop'):state.instruction;
+    info.textContent=look?(look<0?'Looking left':'Looking right'):ride?(paused?'Braked · ↑ Resume':(state.names?state.road:direction)+' · '+feet+' ft to stop'):state.instruction;
     pin.hidden=!state.target;
     if(state.target){
       const d=distance(position,state.target);

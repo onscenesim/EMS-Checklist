@@ -27,7 +27,8 @@ export function createNetwork(data){
  return {...data,choices,path,reachable,travel};
 }
 export function rollRailClosure(area,rng=Math.random){return area==='lincoln'&&rng()<.2;}
-export function newTrip(network,{mode='landmark',area='all',destination='random',hospital='random',rng=Math.random,selection=network.practiceSelection??={}}={}){
+export const defaultPracticeMode='address';
+export function newTrip(network,{destination='random',mode=destination==='random'?defaultPracticeMode:'landmark',area='all',hospital='random',rng=Math.random,selection=network.practiceSelection??={}}={}){
  const pick=a=>a[Math.min(a.length-1,Math.floor(rng()*a.length))];
  const station=network.targets.find(t=>t.kind==='station');
  const pool=network.targets.filter(t=>(area==='all'||t.area===area)&&(mode==='landmark'?t.kind==='landmark':['address','street'].includes(t.kind))&&t.node!==station.node);
@@ -50,7 +51,12 @@ export function newTrip(network,{mode='landmark',area='all',destination='random'
  const blocked=rollRailClosure(call.area,rng);
  const hospitals=network.targets.filter(t=>t.kind==='hospital');
  const target=mode==='hospital'?(hospital==='random'?pick(hospitals):hospitals.find(t=>t.id===hospital)):call;
- const origin=mode==='hospital'?call:station;
+ let origin=mode==='hospital'?call:station;
+ if(mode==='hospital'&&origin.heading==null&&network.choices){
+  const exits=network.choices(origin.node,blocked);
+  const first=exits.find(c=>c.name===origin.street)??exits[0];
+  if(first)origin={...origin,heading:first.heading};
+ }
  if(!target||!network.reachable(origin.node,blocked).has(target.node)||!network.reachable(target.node,blocked).has(origin.node))throw Error('This trip is unavailable. Choose another location.');
  if(key){selection.revision=network.revision;selection.counts={...counts,[key]:(Number.isSafeInteger(counts[key])&&counts[key]>=0?counts[key]:0)+1};selection.lastStreet=key;}
  return {mode,origin,target,call,blocked,node:origin.node,heading:origin.heading??0,networkRevision:network.revision,leg:'outbound',status:'driving',history:[],meters:0,started:Date.now(),legStarted:Date.now()};

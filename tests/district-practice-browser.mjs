@@ -10,7 +10,10 @@ try{
  const loaded=()=>page.waitForSelector('#practice-start');
  const state=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
  await page.goto('http://127.0.0.1:4173/#learn-district');await loaded();
- await page.locator('[data-practice-mode="address"]').click();await page.locator('#practice-area').selectOption('woodlawn');
+ const selectedMode=()=>page.locator('[data-practice-mode][aria-pressed="true"]').getAttribute('data-practice-mode');
+ assert.equal(await selectedMode(),'address');
+ assert.equal(await page.locator('#practice-place-label').isVisible(),false);
+ await page.locator('#practice-area').selectOption('woodlawn');
  assert.match(await page.locator('#practice-mode-note').innerText(),/Streets rotate before repeating/);
  for(let i=0;i<8;i++){await page.locator('#practice-start').click();assert.equal(await page.locator('#practice-setup-error').isVisible(),false);const saved=await state();assert.equal(Object.keys(saved.counts).length,i+1);assert.ok(Object.values(saved.counts).every(n=>n===1));}
  const before=await state();await page.reload();await loaded();assert.deepEqual(await state(),before);
@@ -29,6 +32,14 @@ try{
  await page.evaluate(({key,seed})=>localStorage.setItem(key,JSON.stringify(seed)),{key,seed});await page.reload();await loaded();
  await page.locator('[data-practice-mode="hospital"]').click();await page.locator('#practice-area').selectOption('lincoln');await page.locator('#practice-start').click();
  assert.equal(await page.locator('.practice-dispatch h2').innerText(),'Bethesda North');assert.match(await page.locator('.practice-dispatch small').first().innerText(),/From Hunter Court · street practice point/);
+ await page.reload();await loaded();
+ assert.equal(await selectedMode(),'hospital');
+ assert.equal(await page.locator('.practice-dispatch h2').innerText(),'Bethesda North');
+ await page.click('[data-practice-mode="landmark"]');
+ assert.equal(await page.locator('#practice-place-label').isVisible(),true);
+ await page.click('#practice-start');
+ await page.reload();await loaded();
+ assert.equal(await selectedMode(),'landmark');
  assert.deepEqual(errors,[]);
  console.log('Street rotation, reload persistence, fallback dispatch and pin, hospital origin, and 320/390px layouts passed.');
 }finally{await browser.close();}

@@ -2,7 +2,7 @@ import {mapHydrants} from './practice-roadside.js';
 import {stationApron} from './practice-apron.js';
 import {driverView} from './practice-driver.js';
 import {practiceBuildings,placeSigns} from './practice-landmarks.js';
-import {createNetwork,newTrip,drive,returnTrip,angle,turnName,bearing,practiceChoices,uTurnChoice,destinationIsNear,turnChoice,completeArrival} from './district-practice-engine.js';
+import {createNetwork,defaultPracticeMode,newTrip,drive,returnTrip,angle,turnName,bearing,practiceChoices,uTurnChoice,destinationIsNear,turnChoice,completeArrival} from './district-practice-engine.js';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const storageKey='woodlawn-district-practice-v2';
 let saved={};try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'{}');}catch{}
@@ -21,14 +21,19 @@ export async function mountDistrictPractice(){
  if(!window.L){root.innerHTML='<p role="alert">Map library unavailable. Reload to try again.</p>';return;}
  if(trip&&(trip.networkRevision!==network.revision||!network.nodes[trip.node]||!network.targets.some(t=>t.id===trip.target?.id)))trip=null;
  if(trip)completeArrival(network,trip);
- root.innerHTML=`<section class="practice-setup panel"><div class="practice-tabs" role="group" aria-label="Practice mode"><button class="button" data-practice-mode="landmark" aria-pressed="true">Marked location</button><button class="button" data-practice-mode="address" aria-pressed="false">Random address</button><button class="button" data-practice-mode="hospital" aria-pressed="false">Hospital & back</button></div><div class="practice-fields"><label>District<select id="practice-area"><option value="all">Both districts</option><option value="woodlawn">Woodlawn</option><option value="lincoln">Lincoln Heights</option></select></label><label id="practice-place-label">Destination<select id="practice-place"></select></label><label id="practice-hospital-label" hidden>Hospital<select id="practice-hospital"><option value="random">Random hospital</option>${network.targets.filter(t=>t.kind==='hospital').sort((a,b)=>Number(b.id==='bethesda')-Number(a.id==='bethesda')).map(t=>`<option value="${t.id}" ${t.id==='bethesda'?'selected':''}>${esc(t.label)}${t.id==='bethesda'?' · most transported':''}</option>`).join('')}</select></label><button class="button primary" id="practice-start">New practice</button></div><p id="practice-mode-note">Start at Woodlawn FD, 10121 Springfield Pike. Find a marked destination.</p><p id="practice-setup-error" role="alert" hidden></p></section>
+ root.innerHTML=`<section class="practice-setup panel"><div class="practice-tabs" role="group" aria-label="Practice mode"><button class="button" data-practice-mode="address" aria-pressed="true">Random address</button><button class="button" data-practice-mode="landmark" aria-pressed="false">Marked location</button><button class="button" data-practice-mode="hospital" aria-pressed="false">Hospital & back</button></div><div class="practice-fields"><label>District<select id="practice-area"><option value="all">Both districts</option><option value="woodlawn">Woodlawn</option><option value="lincoln">Lincoln Heights</option></select></label><label id="practice-place-label" hidden>Destination<select id="practice-place"></select></label><label id="practice-hospital-label" hidden>Hospital<select id="practice-hospital"><option value="random">Random hospital</option>${network.targets.filter(t=>t.kind==='hospital').sort((a,b)=>Number(b.id==='bethesda')-Number(a.id==='bethesda')).map(t=>`<option value="${t.id}" ${t.id==='bethesda'?'selected':''}>${esc(t.label)}${t.id==='bethesda'?' · most transported':''}</option>`).join('')}</select></label><button class="button primary" id="practice-start">New practice</button></div><p id="practice-mode-note"></p><p id="practice-setup-error" role="alert" hidden></p></section>
  <div class="practice-layout"><div class="practice-main"><section class="practice-dispatch" aria-label="Assignment"></section><div class="practice-views" role="group" aria-label="Practice view">
  <button id="practice-overhead" type="button">Map</button>
  <button id="practice-cab" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M2 10h8m4 0h8M12 14v8"/></svg>Driver view</button>
  </div><div class="practice-map-tools"><label><input type="checkbox" id="practice-names" ${names?'checked':''}> Street names</label><label><input type="checkbox" id="practice-landmarks" ${landmarks?'checked':''}> Landmarks</label><label><input type="checkbox" id="practice-hydrants" aria-describedby="hydrant-note" ${hydrants?'checked':''}> Hydrants</label><label title="Schematic heights, visible when zoomed in"><input type="checkbox" id="practice-3d" ${raised?'checked':''}> 3D buildings</label><label><input type="checkbox" id="practice-reveal"> Always show pin</label><button class="button small" id="practice-center">Center on unit</button></div><div id="hydrant-note">Approximate hydrants from Active911 screenshots · Training only · No live updates</div><div class="practice-map-wrap"><div id="practice-map" tabindex="0" role="region" aria-label="Driving practice map. Left and right cycle available directions, including Continue. Up drives. Down selects a legal U-turn. Up confirms the move."></div><div class="map-compass"><b>N</b><span>W <i>↑</i> E</span><b>S</b></div><span class="practice-map-badge">PRACTICE · NO LIVE TRAFFIC</span>
  <div id="practice-driver" tabindex="0" role="region" aria-label="First-person driving practice. Left and right choose a road. Up drives, brakes or resumes. Down selects a U-turn." hidden>
   <canvas aria-hidden="true"></canvas>
-  <div class="driver-glass"></div>
+  <div class="driver-glass" aria-hidden="true">
+   <svg viewBox="0 0 900 200" preserveAspectRatio="none">
+    <path class="driver-wheel-band" d="M240 209L253 165 295 124 361 101 416 95H484L539 101 605 124 647 165 660 209" pathLength="500" fill="none" stroke="#ffcc1c" stroke-width="30" stroke-dasharray="19 500" stroke-linejoin="round"/>
+    <path class="driver-needle" d="M316 198L328 174 367 155 409 146H491L533 155 572 174 584 198" pathLength="100" fill="none" stroke="#fff7ca" stroke-width="16" stroke-dasharray="2 100"/>
+   </svg>
+  </div>
   <div class="driver-nav"><span class="driver-compass"></span><span class="driver-info"></span></div>
   <div class="driver-exit" hidden>
    <button data-exit="left" aria-label="Select left turn north">← North</button>
@@ -41,10 +46,13 @@ export async function mountDistrictPractice(){
    <select class="driver-rate" aria-label="Driving playback speed"><option value="1">1× speed</option><option value="3" selected>3× speed</option><option value="6">6× speed</option></select>
    <span class="driver-speed"><b>0</b> MPH</span>
    <button class="driver-skip" title="Finish this move instantly">Skip ahead</button>
-   <span class="driver-unit">UNIT 96</span>
+   <span class="driver-unit"><svg viewBox="0 0 36 36" aria-hidden="true">
+    <path d="M13 1H23V9L30 5 35 14 28 18 35 22 30 31 23 27V35H13V27L6 31 1 22 8 18 1 14 6 5 13 9Z" fill="#2272ed" stroke="white" stroke-width="1.6"/>
+    <path d="M18 5V31M21 10C11 8 14 15 18 16S24 21 18 22 16 26 19 27" stroke="white" stroke-width="2" fill="none"/>
+   </svg>UNIT 96</span>
   </div>
  </div></div><div class="practice-driving"><p class="practice-key-help"><kbd>←</kbd> <kbd>→</kbd> Cycle directions <span>·</span> <kbd>↑</kbd> Drive selected move <span>·</span> <kbd>↓</kbd> Select U-turn</p><div class="practice-controls"><button class="button" data-drive="left" aria-label="Previous direction">←</button><button class="button primary" data-drive="go">↑ Drive</button><button class="button" data-drive="right" aria-label="Next direction">→</button><button class="button" data-drive="back">↓ Set up U-turn</button></div><p id="practice-message" role="status"></p><div class="practice-next-move" aria-live="polite"></div><div class="practice-choices" aria-label="Road choices"></div></div></div><aside class="practice-sidebar"><section class="panel"><span class="eyebrow">YOUR DRIVE</span><div class="practice-stats"></div><button class="button" id="practice-review">Pause & review route</button><button class="button primary" id="practice-return" hidden>Practice return trip</button><button class="button" id="practice-restart" hidden>Restart this trip</button><p class="practice-review-note"></p><ol class="practice-log"></ol></section></aside></div><p class="local-map-footnote">Driver view follows mapped roads and stops for each choice. Switching to the map or reviewing the route finishes the current move. Street signs, pavement wear, lanes, heights, trees and facades are illustrative. Hydrants appear at map zoom 15 and above and in Driver view. Screenshot coverage is partial. Marker colors reflect the screenshots and cannot verify water flow or service status. No live traffic. © OpenStreetMap contributors. Practice on mapped district roads and hospital approach corridors using OpenStreetMap / OSRM, the saved landmarks and all nine hospital campuses. Hospital corridors are a limited practice network, not every regional street. One-way roads are respected; turn restrictions and ambulance entrances are not modeled. Streets rotate before repeating, with a random mapped address on each street. Streets without a verified address use a labeled street practice point. Lincoln Heights calls have a 20% chance of a simulated closure at the tracks past Marion; the closure remains for the return trip. Trillium is excluded because no driving entrance is confirmed.</p>`;
- let mode=trip?.mode||'landmark';
+ let mode=trip?.mode||defaultPracticeMode;
  const $=s=>root.querySelector(s),L=window.L;
  let driver;
  const cab=$('#practice-driver');
@@ -162,7 +170,8 @@ export async function mountDistrictPractice(){
   driver??=driverView(cab,network);
   const chosen=trip?.status==='driving'?options()[selected]:null;
   const atBay=!trip||leavingBay();
-  const facing=atBay?bearing(apron.bay,apron.exit):trip.history.length?trip.heading:chosen?.heading??trip.heading;
+  // Selecting a turn must leave the driver's viewpoint fixed until Drive.
+  const facing=atBay?bearing(apron.bay,apron.exit):trip.heading;
   $('.driver-exit').hidden=!chosen||!atBay;
   if(atBay&&chosen){
    const turn=angle(trip.heading,chosen.heading)<0?'left':'right';
@@ -172,7 +181,7 @@ export async function mountDistrictPractice(){
    heading:facing,position:atBay?apron.bay:network.nodes[trip.node],blocked:trip?.blocked,
    approach:atBay?apron.bay:null,path:atBay&&chosen?[apron.bay,...turnLine]:turnLine,
    landmarks,names,target:trip&&showTarget()?network.nodes[trip.target.node]:null,
-   hydrants,road:chosen?.name,
+   hydrants,road:chosen?.name,junction:trip?.node,selectedEdge:chosen?.edge,
    instruction:!trip?'Station 96 · Start a new practice':trip.status==='arrived'?'Destination reached':
     chosen?choiceLabel(chosen)+' · '+(names?chosen.name:direction(chosen.heading)):'↓ Select a U-turn'
   });
