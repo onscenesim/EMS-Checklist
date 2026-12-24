@@ -21,7 +21,6 @@ def tags(e):
 # Ground features shared between the practice map and street camera.
 park_ids = {
     'creek': [80396694],
-    'brook': [553432583,553432584,553432585,553432586,553432587],
     'bridge': [80396704,553432582],
     'walk': [80396703,64168209,200415984,553432588,553432540,553432541,553432549,
              553432550,553432593,553432594,553432595,553432596,505649745,394215372,505649785],
@@ -48,7 +47,9 @@ for e in ways.values():
     if key in features:
         local = [(round((x+84.47)*86000,1),round((y-39.25)*111000,1)) for y,x in points]
         if features[key]=='creek':
-            local = [(x,z) for x,z in local if -420 < z < 1600]
+            # Only expose the stretch alongside the FD and its footbridge.
+            start=local.index((-158.8,171.1))
+            local=local[start:local.index((-141.3,20.7),start)+1]
         parks.append([features[key],int(key),local])
         continue
     if key in ('553432538','553432539'):

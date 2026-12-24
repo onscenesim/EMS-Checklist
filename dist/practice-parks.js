@@ -9,7 +9,7 @@ export const parkLabels=[
   ['Garden Loop Trail',[-373,924]],['Wetland Loop Trail',[-486,915]],
   ['Playground',[-399,39]],['FD gravel lot',[-111,109]]
 ].map(([name,p])=>({name,center:toLL(p),area:0}));
-const lines={creek:['#4fa7ca',9],brook:['#589abe',2],greenway:['#757386',3.1],
+const lines={creek:['#538e98',3.1],greenway:['#757386',3.1],
   garden:['#8b887e',3],wetland:['#c29a67',2],walk:['#efdfc6',2.15],bridge:['#ab7240',3.35]};
 const fills={field:'#67ad44',play:'#d9a365',court:'#347985',pavilion:'#a8432d'};
 const paths=parkFeatures.filter(([kind])=>lines[kind]);
@@ -93,10 +93,10 @@ export function parkGround(insert){
     for(let i=1;i<points.length;i++){
       const a=points[i-1],b=points[i],p=mid([a,b]);
       if(p[0]<-675||p[1]>1400)continue;
-      const stream=kind==='creek'||kind==='brook';
+      const stream=kind==='creek';
       const add=(color,width,layer)=>insert({p,surface:color,lot:band(a,b,width,width*.15),layer});
       if(stream){
-        add('#896d4c',w+2.6,2);add(surface,w,3);add('#65c2d7',w*.53,4);
+        add('#896d4c',w+1.2,2);add(surface,w,3);add('#70acb4',w*.53,4);
       }else{
         const deck=kind==='bridge';
         add(deck?'#724429':'#9e9078',w+.36,deck?8:5);
