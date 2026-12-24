@@ -56,10 +56,96 @@ signs={
  '52431759':'Metalphoto of Cincinnati',
  '64168309':'Wyoming Recreation Center',
 }
+# Only link named POIs to reviewed ways. In particular, a number of old
+# worship POIs are next to residential ways. Don't convert the nearest house.
+signs.update({
+ '41013898':'Landmark Church',
+ '553453758':'Bethel African Methodist Episcopal Church',
+ '64168102':'Holiness Church of Woodlawn',
+ '80210877':'Friendship United Methodist Church',
+ '553344522':'True Holiness Church of God',
+ '52431264':'Goodwill Outlet Store',
+ '52431957':'Vya Systems',
+ '744721304':'The Modal Shop',
+ '52431952':'HydraTech',
+ '64168140':'Cincinnati Computer Cooperative',
+ '64167083':'Langdon Inc.',
+ '36897339':'TurboCombustor Technology',
+ '91518118':'Yallo Express',
+})
+def tags(e):
+ return {t.get('k'):t.get('v') for t in e.findall('tag')}
+def outline(e):
+ pts=[nodes.get(n.get('ref')) for n in e.findall('nd')]
+ return pts if len(pts)>3 and None not in pts and pts[0]==pts[-1] else []
+def compact(ring):
+ return [v for lat,lon in ring[:-1] for v in (round((lon+84.47)*860000),round((lat-39.25)*1110000))]
+zones=[];lots=[]
+for way,e in ways.items():
+ t=tags(e)
+ use=t.get('landuse')
+ if use not in ('industrial','retail','commercial','residential') and t.get('amenity')!='parking':continue
+ ring=outline(e)
+ if not ring:continue
+ lat,lon=zip(*ring)
+ south,north,west,east=min(lat),max(lat),min(lon),max(lon)
+ if north<39.227 or south>39.27 or east< -84.485 or west> -84.44:continue
+ if t.get('amenity')=='parking':
+  if t.get('parking','surface')=='surface':lots.append(compact(ring))
+ else:zones.append((south,north,west,east,use,ring))
+def district(p):
+ for s,n,w,e,use,ring in zones:
+  if s<=p[0]<=n and w<=p[1]<=e and dist(p,ring)==0:return use
+
+def building_type(b,t):
+ name=b['name'];kind=t['building']
+ if b['station']:return 'fire'
+ if kind in ('church','chapel') or 'Church' in name:return 'church'
+ if name in ('Shell','Sunoco Gas Station','Speedway'):return 'fuel'
+ if name in ('Kroger Warehouse','GE Aerospace','Metalphoto of Cincinnati','Langdon Inc.','TurboCombustor Technology','HydraTech','Yallo Express') or kind in ('warehouse','industrial'):return 'industrial'
+ if kind=='school' or name=='IDEA Valley View':return 'school'
+ if kind=='apartments' or 'Apartments' in name:return 'apartments'
+ if kind in ('garage','shed','carport'):return 'garage'
+ if kind in ('house','detached','residential'):return 'house'
+ if name in ('Woodlawn Police Department','Woodlawn Recreation Center','Wyoming Recreation Center','National Guard / Woodlawn Armory','Lincoln Heights Health Center'):return 'civic'
+ if name or kind in ('retail','commercial','office') or t.get('shop') or t.get('amenity')=='bank':return 'store'
+ use=district(b['center'])
+ if use=='industrial' and b['area']>=250:return 'industrial'
+ if use in ('retail','commercial') and b['area']>=100:return 'store'
+ if b['area']>=2400:return 'industrial'
+ if b['area']>=300:return 'block'
+ return 'house' if b['area']>=65 or 'addr:housenumber' in t else 'garage'
+
+# Prefer the number on the building itself. Fill gaps only from a single
+# mapped address inside the footprint or a reviewed destination on the site.
+network=json.loads((root/'dist/practice-network.json').read_text())
+points={}
+for t in network['targets']:
+ if t['kind']=='address' and t.get('sourceLL'):
+  lat,lon=t['sourceLL']
+  num=t['address'].split()[0]
+  if num.isdigit():points.setdefault(int(lat*1000),[]).append((lat,lon,num))
+addresses={p['name']:p['address'].split()[0] for p in places if p['id'] in ids}
+
+def address(b,t):
+ num=t.get('addr:housenumber','')
+ if num.isdigit():return num
+ if b['name'] in addresses:return addresses[b['name']]
+ lat,lon=zip(*b['ll'])
+ s,n,w,e=min(lat),max(lat),min(lon),max(lon)
+ nums={num for row in range(int(s*1000),int(n*1000)+1) for y,x,num in points.get(row,[]) if s<=y<=n and w<=x<=e and dist([y,x],b['ll'])==0}
+ if len(nums)==1:return nums.pop()
+
+
 by_id={b['id']:b for b in buildings}
 for way,name in signs.items():
  if way not in by_id:raise ValueError(f'Review missing building for {name}: {way}')
  by_id[way]['name']=name
+for b in buildings:
+ t=tags(ways[b['id']])
+ b['type']=building_type(b,t)
+ num=address(b,t)
+ if num:b['number']=num
 selected=[b for b in buildings if b['area']>=300 or b['name']]
 (root/'dist/landmark-buildings.js').write_text('// Real OpenStreetMap building outlines from cached district extracts.\nexport const landmarkBuildings='+json.dumps(selected,separators=(',',':'))+';\nexport const buildingNameVisible=(building,position,zoom,names=true)=>names&&zoom>=16&&Math.hypot((position[0]-building.center[0])*111000,(position[1]-building.center[1])*86000)<=250;\n')
 print('Building footprints:',len(selected))
@@ -69,5 +155,12 @@ print('Building footprints:',len(selected))
 small=[]
 for b in sorted(buildings,key=lambda b:b['id']):
  if 45<=b['area']<300 and not b['name']:
-  small.append([v for lat,lon in b['ll'][:-1] for v in (round((lon+84.47)*860000),round((lat-39.25)*1110000))])
-(root/'dist/practice-footprints.json').write_text(json.dumps(small,separators=(',',':'))+'\n')
+  small.append([compact(b['ll']),b['type'],b.get('levels',0),b.get('number','')])
+
+# Canopies are separate open structures, often on a different way than
+# the shop. Keep them out of the solid building and address layers.
+fuel={'553225481':'Shell','553378401':'Sunoco Gas Station','200416017':'Speedway','228921312':'Kroger Fuel'}
+canopies=[[compact(outline(ways[i])),name] for i,name in fuel.items()]
+data=dict(buildings=small,canopies=canopies,parking=lots)
+(root/'dist/practice-footprints.json').write_text(json.dumps(data,separators=(',',':'))+'\n')
+print('Numbered footprints:',sum(bool(b.get('number')) for b in selected)+sum(bool(x[-1]) for x in small))

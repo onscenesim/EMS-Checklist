@@ -103,3 +103,45 @@ export function turnChoice(network,trip,direction,current){
  const index=candidates.findIndex(c=>c.edge===current?.edge&&c.to===current?.to),step=direction==='left'?-1:1;
  return candidates[index<0?(step<0?0:candidates.length-1):(index+step+candidates.length)%candidates.length];
 }
+
+// Held driving stays on an unambiguous forward branch. Never infer a U-turn,
+// enter a driveway from a through street, or choose a side at a fork.
+export function straightAhead(network,trip){
+ if(trip.status!=='driving')return null;
+ const previous=trip.history.at(-1);
+ const candidates=practiceChoices(network,trip).filter(c=>{
+  if(c.to===previous?.from)return false;
+  const same=c.name===previous?.road;
+  if(!same&&c.name==='Access road')return false;
+  const bend=Math.abs(angle(trip.heading,c.heading));
+  return bend<25||(same&&bend<55);
+ });
+ const through=candidates.filter(c=>c.name===previous?.road);
+ if(through.length===1)return through[0];
+ return candidates.length===1?candidates[0]:null;
+}
+
+// Look through short address splits and access points to the next named
+// street on the requested side. Use drive() so arrival and closure rules agree.
+export function upcomingTurn(network,trip,side){
+ const preview={...trip,history:[...trip.history]};
+ const sign=side==='left'?-1:1;
+ let meters=0,access=null;
+ const seen=new Set();
+ while(preview.status==='driving'&&meters<=175&&!seen.has(preview.node)){
+  seen.add(preview.node);
+  const straight=straightAhead(network,preview);
+  const turns=practiceChoices(network,preview).filter(c=>{
+   const delta=angle(preview.heading,c.heading)*sign;
+   return c.to!==preview.history.at(-1)?.from&&c.edge!==straight?.edge&&delta>=25&&delta<=150;
+  }).sort((a,b)=>Math.abs(angle(preview.heading,a.heading)-90*sign)-Math.abs(angle(preview.heading,b.heading)-90*sign));
+  for(const choice of turns){
+   const turn={node:preview.node,choice,side,meters};
+   if(choice.name!=='Access road'||network.edges[choice.edge].nearHospital)return turn;
+   access??=turn;
+  }
+  if(!straight||!drive(network,preview,straight))break;
+  meters=preview.meters-trip.meters;
+ }
+ return access;
+}

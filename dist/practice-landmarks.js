@@ -1,8 +1,14 @@
+import {campusBuildings} from './practice-campuses.js';
 import {landmarkBuildings,buildingNameVisible} from './landmark-buildings.js';
+
+export const practiceBuildingsData=[...landmarkBuildings,...campusBuildings];
+export const campusHeight=b=>b.levels?b.levels*3.8:b.area>12000?26:b.area>4500?19:15;
 
 // Background / lettering pairs chosen to stay legible on the pale practice map.
 const signs = {
   "McDonald's": ['#ffbc0d','#362408'],
+  'Kroger Fuel': ['#0056b8'],
+  'Goodwill Outlet Store': ['#064997'],
   'Kroger Store': ['#0056b8'],
   'Kroger Warehouse': ['#0056b8'],
   'Dairy Queen': ['#c82136'],
@@ -21,6 +27,8 @@ const signs = {
   'Woodlawn Police Department': ['#234a79']
 };
 const captions = {
+  'Bethel African Methodist Episcopal Church':'Bethel AME Church',
+  'Friendship United Methodist Church':'Friendship UMC',
   'Woodlawn Fire Department':'Woodlawn FD · 96',
   'Woodlawn Police Department':'Woodlawn PD',
   'Woodlawn Recreation Center':'Woodlawn Rec',
@@ -35,6 +43,7 @@ const captions = {
   'Wyoming Recreation Center':'Wyoming Rec',
 };
 export function landmarkSign(b) {
+  if(b.campus)return {text:'H  ·  '+b.name,background:'#064ba9',ink:'#fff'};
   const colors = signs[b.name] ?? [b.station?'#982d32':/School|Elementary|Rec/.test(b.name)?'#11605b':'#354b62'];
   return {text:captions[b.name] || b.name, background:colors[0], ink:colors[1] || '#ffffff'};
 }
@@ -43,7 +52,7 @@ export function landmarkSign(b) {
 // Floor counts come from OSM where present. These are schematic, unmeasured heights.
 export function roofOffset(b,zoom,raised) {
   if (!raised || zoom<15) return [0,0];
-  const meters=b.levels?b.levels*3.6:b.area>6000?11:b.area>1000?7:4.5;
+  const meters=b.campus?campusHeight(b):b.levels?b.levels*3.6:b.area>6000?11:b.area>1000?7:4.5;
   const rise=Math.min(56,meters*2**(zoom-16)*0.95);
   return [-rise*0.46,-rise];
 }
@@ -55,7 +64,7 @@ export function practiceBuildings(map,L) {
   const canvas=L.DomUtil.create('canvas','practice-building-layer',pane);
   canvas.setAttribute('aria-hidden','true');
   const ctx=canvas.getContext('2d');
-  const buildings=landmarkBuildings.map(b=>({...b,bounds:L.latLngBounds(b.ll)}));
+  const buildings=practiceBuildingsData.map(b=>({...b,bounds:L.latLngBounds(b.ll)}));
   function paint(points,fill,edge,width) {
     ctx.beginPath();
     for(const [x,y] of points) ctx.lineTo(x,y);
@@ -84,7 +93,7 @@ export function practiceBuildings(map,L) {
       const footprint=b.ll.map(p=>{const {x,y}=map.latLngToContainerPoint(p);return [x,y];});
       const [dx,dy]=roofOffset(b,zoom,raised);
       const accent=showNames && b.name && zoom>=16 ? landmarkSign(b).background : null;
-      const edge=accent || (b.station?'#9b493b':'#788996');
+      const edge=accent || (b.campus?'#4676ad':b.station?'#9b493b':'#788996');
       if(dy){
         const roof=footprint.map(([x,y])=>[x+dx,y+dy]);
         paint(footprint.map(([x,y])=>[x-dx*.75,y-dy*.45]),'#30455525','#30455508',1);
@@ -96,7 +105,7 @@ export function practiceBuildings(map,L) {
         paint(roof,'#dbe3e8',edge,accent?1.6:1);
         if(accent) paint(roof,accent+'35',edge,1.25);
       }else{
-        paint(footprint,accent?accent+'42':b.station?'#c78f7d99':'#9da9b588',edge,accent?1.6:1);
+        paint(footprint,accent?accent+'42':b.campus?'#94bde999':b.station?'#c78f7d99':'#9da9b588',edge,accent?1.6:1);
       }
     }
   };
@@ -108,9 +117,9 @@ export function placeSigns(map,L,layer,position,raised,boxes){
   const zoom=map.getZoom(),size=map.getSize();
   if(zoom<16)return;
   const bounds=map.getBounds();
-  const buildings=landmarkBuildings.filter(b=>b.name && bounds.contains(b.center)
+  const buildings=practiceBuildingsData.filter(b=>b.name && bounds.contains(b.center)
     && buildingNameVisible(b,position,zoom));
-  const priority=b=>b.station?2:signs[b.name]?1:0;
+  const priority=b=>b.campus?3:b.station?2:signs[b.name]?1:0;
   buildings.sort((a,b)=>priority(b)-priority(a)||b.area-a.area);
   const ctx=document.createElement('canvas').getContext('2d');
   ctx.font='750 11px system-ui';

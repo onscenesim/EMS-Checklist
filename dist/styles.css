@@ -915,3 +915,6 @@ main.stopwatch-screen{position:fixed;inset:0;z-index:30;width:100%;height:100vh;
 @media(max-width:520px){.driver-exit button{font-size:12px;padding:6px 10px}}
 #hydrant-note{background:#eef5fc;color:#294e6d;border-inline:1px solid #d9e1e7;padding:6px 12px;font-size:11px;line-height:1.45}
 .practice-hydrant svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 1px #17395755)}
+#practice-driver.turn-queued .driver-nav{border-color:#ffdb36}
+#practice-driver.turn-queued .driver-info{color:#ffea72}
+.is-driving-view [data-drive="go"]{touch-action:none;user-select:none;-webkit-user-select:none}

@@ -36,8 +36,11 @@ export function drivingTrack(points, incoming, highway=false, approach=null) {
     const t=Math.max(0,Math.min(duration,seconds-turnTime));
     const remaining=duration-t;
     const traveled=t<ramp?speed*t*t/(2*ramp):remaining<ramp?total-speed*remaining*remaining/(2*ramp):speed*(t-ramp/2);
+    return atDistance(traveled,speed*Math.min(1,t/ramp,remaining/ramp),seconds);
+  }
+  function atDistance(traveled,velocity,seconds){
     const s=traveled-runUp;
-    const mph=Math.round(speed*2.237*Math.min(1,t/ramp,remaining/ramp)||0);
+    const mph=Math.round(velocity*2.237)||0;
     if(s<0){
       const position=approach.map((v,i)=>v+(line[0][i]-v)*traveled/runUp);
       return {position,heading:incoming,mph,remaining:total-traveled,path:[position,...line]};
@@ -64,7 +67,7 @@ export function drivingTrack(points, incoming, highway=false, approach=null) {
     return {position,corner,heading:(heading+360)%360,mph,steer,
       remaining:length-s,path:[position,...line.filter((_,i)=>at[i]>s)]};
   }
-  return {frame,duration:duration+turnTime};
+  return {frame,duration:duration+turnTime,atDistance,total,turnTime,cruise,bend};
 }
 
 export function driverView(element,network) {
@@ -92,7 +95,7 @@ export function driverView(element,network) {
   for(const button of lookButtons)button.onclick=()=>glance(Number(button.dataset.look));
   function paint(){
     if(!state||element.hidden||!canvas.clientWidth)return;
-    const frame=ride?ride.track.frame(elapsed):state;
+    const frame=ride?ride.track.atDistance(ride.traveled,ride.speed,elapsed):state;
     const {position,heading,mph,path}=frame;
     const direction=['N','NE','E','SE','S','SW','W','NW'][Math.round((heading+look+360)/45)%8];
     const indicated=paused?0:mph||0;
@@ -100,20 +103,44 @@ export function driverView(element,network) {
     band.setAttribute('stroke-dashoffset',-240.5-Math.max(-210,Math.min(210,(frame.steer||0)*1.7)));
     needle.setAttribute('stroke-dashoffset',-Math.min(98,indicated*1.4));
     compass.textContent=direction;
-    const feet=Math.max(1,Math.round((frame.remaining??0)*3.28084));
-    info.textContent=look?(look<0?'Looking left':'Looking right'):ride?(paused?'Braked · ↑ Resume':(state.names?state.road:direction)+' · '+feet+' ft to stop'):state.instruction;
-    pin.hidden=!state.target;
+    const plan=ride?.plan;
+    const feet=Math.max(1,Math.round(((frame.remaining??0)+(plan?.turn?.meters||0))*3.28084));
+    let instruction=state.instruction;
+    if(look)instruction=look<0?'Looking left':'Looking right';
+    else if(paused)instruction='Braked · ↑ Resume';
+    else if(plan?.turn){
+      const {side,choice}=plan.turn;
+      instruction=(side==='left'?'← Left':'Right →')+(state.names?' · '+choice.name:'')+' · '+feet+' ft';
+    }else if(ride){
+      const road=state.names?state.road:direction;
+      instruction=plan?.next?'↑ '+road+' · Straight':road+' · '+feet+' ft to stop';
+    }
+    info.textContent=instruction;
+    element.classList.toggle('turn-queued',!!plan?.turn);
+    pin.hidden=!state.target||state.arrivedCampus;
     if(state.target){
       const d=distance(position,state.target);
       pin.querySelector('i').style.transform='rotate('+angle(heading+look,bearing(position,state.target))+'deg)';
       pin.querySelector('span').textContent=d<2?'Arrived':d>1609?(d/1609).toFixed(1)+' mi':Math.round(d*3.28)+' ft';
     }
-    scene({...state,position,heading,path,look,corner:frame.corner});
+    scene({...state,position,heading,path,look,corner:frame.corner,
+      junction:plan?.turn?.node??state.junction,selectedEdge:plan?.turn?.choice.edge??state.selectedEdge});
   }
   function tick(now){
-    elapsed+=Math.max(0,Math.min(.1,(now-last)/1000))*Number(rate.value);
+    const dt=Math.max(0,Math.min(.1,(now-last)/1000))*Number(rate.value);
+    elapsed+=dt;
     last=now;
-    if(elapsed>=ride.track.duration){finish();return;}
+    // Integrate distance independently of leg length. Carry velocity across
+    // open junctions and slow for a selected turn or an upcoming stop.
+    const {track,plan,speed}=ride;
+    if(elapsed>=track.turnTime){
+      const exitSpeed=plan?.next?(plan.turn?.node===plan.node?7:track.cruise):0;
+      const limit=track.bend&&ride.traveled<track.bend?8:track.cruise;
+      const target=Math.min(limit,Math.sqrt(exitSpeed**2+18*(track.total-ride.traveled)));
+      ride.speed=Math.max(speed-10*dt,Math.min(target,speed+8*dt));
+      ride.traveled+=dt*(speed+ride.speed)/2;
+    }
+    if(ride.traveled>=track.total){finish(true);return;}
     paint();
     animation=requestAnimationFrame(tick);
   }
@@ -123,22 +150,23 @@ export function driverView(element,network) {
     paused=false;
     element.classList.remove('in-motion');
   }
-  function finish(){
-    const done=ride?.done;
+  function finish(natural=false){
+    const completed=ride;
     cancel();
-    done?.();
+    if(completed)completed.done(natural?completed.plan?.next:null,completed.speed);
   }
-  element.querySelector('.driver-skip').onclick=finish;
+  element.querySelector('.driver-skip').onclick=()=>finish();
   return {
-    show(next){state=next;glance(0);},
-    start(path,highway,done){
+    show(next,defer){state=next;if(!defer)glance(0);},
+    start(path,highway,done,plan,speed=0){
       if(look)glance(0);
-      ride={track:drivingTrack(path,state.heading,highway,state.approach),done};
-      elapsed=0;
+      ride={track:drivingTrack(path,state.heading,highway,state.approach),done,plan,speed,traveled:0};
+      elapsed=speed>0?ride.track.turnTime:0;
       last=performance.now();
       element.classList.add('in-motion');
       animation=requestAnimationFrame(tick);
     },
+    setPlan(plan){if(ride){ride.plan=plan;paint();}},
     brake(){
       paused=!paused;
       if(paused)cancelAnimationFrame(animation);
