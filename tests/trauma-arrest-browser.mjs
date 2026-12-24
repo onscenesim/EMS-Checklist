@@ -10,7 +10,7 @@ try{
  const traumaMarkup=await panel.locator('.trauma-arrest-content').innerHTML();
  assert.equal(await panel.locator('[data-trauma-priority]').count(),4);
  for(const phrase of ['bilateral needle decompression','adult NS 1 L; pediatric NS 20 mL/kg','PEA >40 bpm','PEA <40 bpm','known pregnancy >24 weeks','does not recommend routine epi / atropine','TXA is not beneficial','Do not initiate post-ROSC cooling'])assert.ok((await panel.innerText()).includes(phrase),phrase);
- assert.equal(await panel.locator('a[href$="#page=148"]').count(),2);assert.equal(await panel.locator('a[href$="#page=149"]').count(),1);
+ assert.equal(await panel.locator('a[href$="#page=164"]').count(),2);assert.equal(await panel.locator('a[href$="#page=165"]').count(),1);
  // Opening one mirror opens the other; all content is exactly identical.
  await page.locator('.nav-item[data-page="arrest"]').click();assert.equal(await panel.evaluate(el=>el.open),true);assert.equal(await panel.locator('.trauma-arrest-content').innerHTML(),traumaMarkup);
  assert.equal(await panel.evaluate(el=>el===el.parentElement.lastElementChild),true,'Cardiac arrest mirror sits at bottom');

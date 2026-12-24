@@ -10,7 +10,7 @@ try{
   assert.equal(await page.locator('[data-check]').first().locator('..').innerText().then(s=>s.split('\n')[0]),readiness);
   assert.equal(await page.locator('.oxygen-priority').getByText(readiness,{exact:true}).count(),1);
   assert.equal(await page.getByText(/ventilator/i).count(),0);
-  if(id!=='intubation')assert.match(await page.locator('.oxygen-priority').innerText(),/BEFORE THE CALL \/ EN ROUTE/);
+  assert.equal(await page.locator('.oxygen-priority-label').count(),0);
  }
  await page.goto('http://127.0.0.1:4173/#sick');
  const panel=page.locator('.sick-arrest-panel');assert.equal(await panel.evaluate(el=>el.open),false);

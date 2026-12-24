@@ -1,12 +1,13 @@
-import {landmarkBuildings,buildingNameVisible} from './landmark-buildings.js';
+import {driverView} from './practice-driver.js';
+import {practiceBuildings,placeSigns} from './practice-landmarks.js';
 import {createNetwork,newTrip,drive,returnTrip,angle,turnName,bearing,practiceChoices,uTurnChoice,destinationIsNear,turnChoice,completeArrival} from './district-practice-engine.js';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const storageKey='woodlawn-district-practice-v2';
 let saved={};try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'{}');}catch{}
-let trip=saved.trip||null,names=saved.names??true,reveal=false,review=false,network,promise,map,cleanup,serial=0,selected=0;
+let trip=saved.trip||null,names=saved.names??true,landmarks=saved.landmarks??names,inCab=saved.inCab??false,raised=saved.raised??false,reveal=false,review=false,network,promise,map,cleanup,serial=0,selected=0;
 const selectionKey='woodlawn-practice-street-rotation-v1';
 let selection={};try{const stored=JSON.parse(localStorage.getItem(selectionKey)||'{}');if(stored&&typeof stored==='object')selection=stored;}catch{}
-const save=()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({trip,names}));}catch{}try{localStorage.setItem(selectionKey,JSON.stringify(selection));}catch{}};
+const save=()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({trip,names,landmarks,raised,inCab}));}catch{}try{localStorage.setItem(selectionKey,JSON.stringify(selection));}catch{}};
 const miles=n=>(n/1609.344).toFixed(2)+' mi';
 const stepDistance=n=>n<160?Math.max(10,Math.round(n*3.28084/10)*10)+' ft':miles(n);
 const direction=h=>['N','NE','E','SE','S','SW','W','NW'][Math.round(h/45)%8];
@@ -19,42 +20,147 @@ export async function mountDistrictPractice(){
  if(trip&&(trip.networkRevision!==network.revision||!network.nodes[trip.node]||!network.targets.some(t=>t.id===trip.target?.id)))trip=null;
  if(trip)completeArrival(network,trip);
  root.innerHTML=`<section class="practice-setup panel"><div class="practice-tabs" role="group" aria-label="Practice mode"><button class="button" data-practice-mode="landmark" aria-pressed="true">Marked location</button><button class="button" data-practice-mode="address" aria-pressed="false">Random address</button><button class="button" data-practice-mode="hospital" aria-pressed="false">Hospital & back</button></div><div class="practice-fields"><label>District<select id="practice-area"><option value="all">Both districts</option><option value="woodlawn">Woodlawn</option><option value="lincoln">Lincoln Heights</option></select></label><label id="practice-place-label">Destination<select id="practice-place"></select></label><label id="practice-hospital-label" hidden>Hospital<select id="practice-hospital"><option value="random">Random hospital</option>${network.targets.filter(t=>t.kind==='hospital').sort((a,b)=>Number(b.id==='bethesda')-Number(a.id==='bethesda')).map(t=>`<option value="${t.id}" ${t.id==='bethesda'?'selected':''}>${esc(t.label)}${t.id==='bethesda'?' · most transported':''}</option>`).join('')}</select></label><button class="button primary" id="practice-start">New practice</button></div><p id="practice-mode-note">Start at Woodlawn FD, 10121 Springfield Pike. Find a marked destination.</p><p id="practice-setup-error" role="alert" hidden></p></section>
- <div class="practice-layout"><div class="practice-main"><section class="practice-dispatch" aria-label="Assignment"></section><div class="practice-map-tools"><label><input type="checkbox" id="practice-names" ${names?'checked':''}> Street names</label><label><input type="checkbox" id="practice-reveal"> Always show destination pin</label><button class="button small" id="practice-center">Center on unit</button></div><div class="practice-map-wrap"><div id="practice-map" tabindex="0" role="region" aria-label="Driving practice map. Left and right cycle available directions, including Continue. Up drives. Down selects a legal U-turn. Up confirms the move."></div><div class="map-compass"><b>N</b><span>W <i>↑</i> E</span><b>S</b></div><span class="practice-map-badge">PRACTICE · NO LIVE TRAFFIC</span></div><div class="practice-driving"><p class="practice-key-help"><kbd>←</kbd> <kbd>→</kbd> Cycle directions <span>·</span> <kbd>↑</kbd> Drive selected move <span>·</span> <kbd>↓</kbd> Select U-turn</p><div class="practice-controls"><button class="button" data-drive="left" aria-label="Previous direction">←</button><button class="button primary" data-drive="go">↑ Drive</button><button class="button" data-drive="right" aria-label="Next direction">→</button><button class="button" data-drive="back">↓ Set up U-turn</button></div><p id="practice-message" role="status"></p><div class="practice-next-move" aria-live="polite"></div><div class="practice-choices" aria-label="Road choices"></div></div></div><aside class="practice-sidebar"><section class="panel"><span class="eyebrow">YOUR DRIVE</span><div class="practice-stats"></div><button class="button" id="practice-review">Pause & review route</button><button class="button primary" id="practice-return" hidden>Practice return trip</button><button class="button" id="practice-restart" hidden>Restart this trip</button><p class="practice-review-note"></p><ol class="practice-log"></ol></section></aside></div><p class="local-map-footnote">Practice on mapped district roads and hospital approach corridors using OpenStreetMap / OSRM, the saved landmarks and all nine hospital campuses. Hospital corridors are a limited practice network, not every regional street. One-way roads are respected; turn restrictions and ambulance entrances are not modeled. Streets rotate before repeating, with a random mapped address on each street. Streets without a verified address use a labeled street practice point. Lincoln Heights calls have a 20% chance of a simulated closure at the tracks past Marion; the closure remains for the return trip. Trillium is excluded because no driving entrance is confirmed.</p>`;
+ <div class="practice-layout"><div class="practice-main"><section class="practice-dispatch" aria-label="Assignment"></section><div class="practice-views" role="group" aria-label="Practice view">
+ <button id="practice-overhead" type="button">Map</button>
+ <button id="practice-cab" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M2 10h8m4 0h8M12 14v8"/></svg>Driver view</button>
+ </div><div class="practice-map-tools"><label><input type="checkbox" id="practice-names" ${names?'checked':''}> Street names</label><label><input type="checkbox" id="practice-landmarks" ${landmarks?'checked':''}> Landmarks</label><label title="Schematic heights, visible when zoomed in"><input type="checkbox" id="practice-3d" ${raised?'checked':''}> 3D buildings</label><label><input type="checkbox" id="practice-reveal"> Always show pin</label><button class="button small" id="practice-center">Center on unit</button></div><div class="practice-map-wrap"><div id="practice-map" tabindex="0" role="region" aria-label="Driving practice map. Left and right cycle available directions, including Continue. Up drives. Down selects a legal U-turn. Up confirms the move."></div><div class="map-compass"><b>N</b><span>W <i>↑</i> E</span><b>S</b></div><span class="practice-map-badge">PRACTICE · NO LIVE TRAFFIC</span>
+ <div id="practice-driver" tabindex="0" role="region" aria-label="First-person driving practice. Left and right choose a road. Up drives, brakes or resumes. Down selects a U-turn." hidden>
+  <canvas aria-hidden="true"></canvas>
+  <div class="driver-glass"></div>
+  <div class="driver-nav"><span class="driver-compass"></span><span class="driver-info"></span></div>
+  <div class="driver-pin" hidden><i>↑</i><span></span></div>
+  <button class="driver-look" data-look="-75" aria-label="Look left" aria-pressed="false">‹ Look</button>
+  <button class="driver-look" data-look="75" aria-label="Look right" aria-pressed="false">Look ›</button>
+  <div class="driver-dashboard">
+   <select class="driver-rate" aria-label="Driving playback speed"><option value="1">1× speed</option><option value="3" selected>3× speed</option><option value="6">6× speed</option></select>
+   <span class="driver-speed"><b>0</b> MPH</span>
+   <button class="driver-skip" title="Finish this move instantly">Skip ahead</button>
+   <span class="driver-unit">UNIT 96</span>
+  </div>
+ </div></div><div class="practice-driving"><p class="practice-key-help"><kbd>←</kbd> <kbd>→</kbd> Cycle directions <span>·</span> <kbd>↑</kbd> Drive selected move <span>·</span> <kbd>↓</kbd> Select U-turn</p><div class="practice-controls"><button class="button" data-drive="left" aria-label="Previous direction">←</button><button class="button primary" data-drive="go">↑ Drive</button><button class="button" data-drive="right" aria-label="Next direction">→</button><button class="button" data-drive="back">↓ Set up U-turn</button></div><p id="practice-message" role="status"></p><div class="practice-next-move" aria-live="polite"></div><div class="practice-choices" aria-label="Road choices"></div></div></div><aside class="practice-sidebar"><section class="panel"><span class="eyebrow">YOUR DRIVE</span><div class="practice-stats"></div><button class="button" id="practice-review">Pause & review route</button><button class="button primary" id="practice-return" hidden>Practice return trip</button><button class="button" id="practice-restart" hidden>Restart this trip</button><p class="practice-review-note"></p><ol class="practice-log"></ol></section></aside></div><p class="local-map-footnote">Driver view follows mapped roads and stops for each choice. Switching to the map or reviewing the route finishes the current move. Lanes, heights, trees and facades are illustrative. No live traffic. © OpenStreetMap contributors. Practice on mapped district roads and hospital approach corridors using OpenStreetMap / OSRM, the saved landmarks and all nine hospital campuses. Hospital corridors are a limited practice network, not every regional street. One-way roads are respected; turn restrictions and ambulance entrances are not modeled. Streets rotate before repeating, with a random mapped address on each street. Streets without a verified address use a labeled street practice point. Lincoln Heights calls have a 20% chance of a simulated closure at the tracks past Marion; the closure remains for the return trip. Trillium is excluded because no driving entrance is confirmed.</p>`;
  let mode=trip?.mode||'landmark';
  const $=s=>root.querySelector(s),L=window.L;
+ let driver;
+ const cab=$('#practice-driver');
+ const focusView=()=> (inCab&&!review?cab:$('#practice-map')).focus({preventScroll:true});
  const instance=L.map('practice-map',{keyboard:false,preferCanvas:true,zoomControl:true,scrollWheelZoom:false,minZoom:11,maxZoom:19,zoomAnimation:false});map=instance;instance.setView([39.251,-84.47],16);
  L.control.scale({imperial:true,metric:false}).addTo(instance);instance.attributionControl.addAttribution('© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · practice road network');
  L.geoJSON(network.boundaries,{style:{color:'#67869a',weight:2,dashArray:'8 7',fillColor:'#98b6c8',fillOpacity:.06},interactive:false}).addTo(instance);
  for(const rail of network.rails||[])L.polyline(rail,{color:'#5d6466',weight:2,dashArray:'3 5',interactive:false}).addTo(instance);
- for(const b of landmarkBuildings)L.polygon(b.ll,{color:b.station?'#9b493b':'#6c7785',weight:b.station?2.5:1.5,fillColor:b.station?'#c78f7d':'#9da9b5',fillOpacity:.55,interactive:false}).addTo(instance);
+ const renderBuildings=practiceBuildings(instance,L);
  const roadLayer=L.layerGroup().addTo(instance),labelLayer=L.layerGroup().addTo(instance),tripLayer=L.layerGroup().addTo(instance),choiceLayer=L.layerGroup().addTo(instance);
- // Draw only roads in view. No image tiles: disabling names removes every street label.
- function drawRoads(){roadLayer.clearLayers();labelLayer.clearLayers();const bounds=instance.getBounds().pad(.2),zoom=instance.getZoom(),seen=new Set(),boxes=[];
- for(const e of network.edges){if(!e.ll.some(p=>bounds.contains(p)))continue;const major=/motorway|trunk|primary/.test(e.kind);if(zoom<13&&!major)continue;
- L.polyline(e.ll,{color:trip?.blocked&&e.rail?'#d94936':major?'#6b91ba':'#adb8bd',weight:major?5:e.kind==='service'?1.8:3,opacity:1,interactive:false}).addTo(roadLayer);
- if(!(names||review)||seen.has(e.name)||e.name==='Access road')continue;if(zoom<14&&!major)continue;
- const midpoint=e.ll[Math.floor(e.ll.length/2)],p=instance.latLngToContainerPoint(midpoint),width=Math.min(160,e.name.length*6),size=instance.getSize();if(p.x<35||p.y<20||p.x>size.x-35||p.y>size.y-20||boxes.some(b=>Math.abs(b.x-p.x)<(b.w+width)/2+12&&Math.abs(b.y-p.y)<24))continue;
- boxes.push({x:p.x,y:p.y,w:width});seen.add(e.name);L.marker(midpoint,{interactive:false,icon:L.divIcon({className:'practice-street-label',html:esc(e.name),iconSize:[width,18],iconAnchor:[width/2,9]})}).addTo(labelLayer);
+ let streetCandidates=[],turnLine=[];
+ const showTarget=()=>reveal||review||trip.status==='arrived'||destinationIsNear(network,trip);
+ function drawRoads(){
+  roadLayer.clearLayers();
+  const bounds=instance.getBounds().pad(.2),zoom=instance.getZoom();
+  renderBuildings(raised,landmarks||review);
+  streetCandidates=[];
+  for(const e of network.edges){
+   if(!e.ll.some(p=>bounds.contains(p)))continue;
+   const major=/motorway|trunk|primary/.test(e.kind);
+   if(zoom<13&&!major)continue;
+   L.polyline(e.ll,{color:trip?.blocked&&e.rail?'#d94936':major?'#6b91ba':'#adb8bd',weight:major?5:e.kind==='service'?1.8:3,opacity:1,interactive:false}).addTo(roadLayer);
+   if(e.name!=='Access road'&&(zoom>=14||major))streetCandidates.push(e);
+  }
+  drawLabels();
  }
- for(const b of landmarkBuildings){const center=instance.getCenter(),position=trip?network.nodes[trip.node]:[center.lat,center.lng];if(b.name&&bounds.contains(b.center)&&buildingNameVisible(b,position,zoom,names||review))L.marker(b.center,{interactive:false,icon:L.divIcon({className:'practice-warehouse-label',html:esc(b.name),iconSize:[180,24],iconAnchor:[90,12]})}).addTo(labelLayer);}
- if(names||review)for(const landmark of network.landmarks||[]){if(!bounds.contains(landmark.ll))continue;L.circleMarker(landmark.ll,{radius:3,color:'#53677e',fillColor:'white',fillOpacity:1,weight:1,interactive:false}).addTo(labelLayer);L.marker(landmark.ll,{interactive:false,icon:L.divIcon({className:'practice-checkpoint-label',html:esc(landmark.label),iconSize:[110,22],iconAnchor:[55,28]})}).addTo(labelLayer);}
-
+ function drawLabels(){
+  labelLayer.clearLayers();
+  if(!(names||landmarks||review))return;
+  const size=instance.getSize(),center=instance.getCenter(),seen=new Set();
+  const boxes=[{x:25,y:44,w:50,h:88},{x:size.x-44,y:44,w:88,h:88},{x:102,y:size.y-35,w:204,h:26}];
+  const reserve=(latlng,w,h=w)=>{
+   const {x,y}=instance.latLngToContainerPoint(latlng);
+   boxes.push({x,y,w,h});
+  };
+  if(trip){
+   reserve(network.nodes[trip.node],32);
+   if(showTarget())reserve(network.nodes[trip.target.node],34);
+   if(trip.blocked)reserve([39.2518212,-84.4674834],34);
+   if(turnLine.length){
+    const line=turnLine;
+    reserve(line.at(-1),54);
+    for(let i=1;i<line.length;i++){
+     const a=instance.latLngToContainerPoint(line[i-1]),b=instance.latLngToContainerPoint(line[i]);
+     const count=Math.ceil(a.distanceTo(b)/12);
+     for(let j=1;j<=count;j++){
+      const point=a.add(b.subtract(a).multiplyBy(j/count));
+      boxes.push({x:point.x,y:point.y,w:12,h:12});
+     }
+    }
+   }
+  }
+  if(names||review)for(const landmark of network.landmarks||[]){
+   if(!instance.getBounds().contains(landmark.ll))continue;
+   const pt=instance.latLngToContainerPoint(landmark.ll);
+   const labelWidth=Math.max(54,landmark.label.length*6+16);
+   const x=Math.max(labelWidth/2+3,Math.min(size.x-labelWidth/2-3,pt.x));
+   const y=[pt.y-17,pt.y+17,pt.y+42,pt.y-42].find(y=>y>=12&&y<size.y-20&&
+    !boxes.some(b=>Math.abs(b.x-x)<(b.w+labelWidth)/2+4 && Math.abs(b.y-y)<b.h/2+12));
+   if(y===undefined)continue;
+   boxes.push({x,y,w:labelWidth,h:22});
+   L.circleMarker(landmark.ll,{radius:3,color:'#53677e',fillColor:'white',fillOpacity:1,weight:1,interactive:false}).addTo(labelLayer);
+   L.marker(landmark.ll,{interactive:false,icon:L.divIcon({className:'practice-checkpoint-label',html:esc(landmark.label),iconSize:[labelWidth,22],iconAnchor:[labelWidth/2+pt.x-x,11+pt.y-y]})}).addTo(labelLayer);
+  }
+  const position=trip&&!review?network.nodes[trip.node]:[center.lat,center.lng];
+  if(landmarks||review)placeSigns(instance,L,labelLayer,position,raised,boxes);
+  if(!(names||review))return;
+  for(const e of streetCandidates){
+   if(seen.has(e.name))continue;
+   const midpoint=e.ll[Math.floor(e.ll.length/2)],p=instance.latLngToContainerPoint(midpoint),width=Math.min(190,e.name.length*6);
+   if(p.x<width/2||p.y<20||p.x>size.x-width/2||p.y>size.y-20||boxes.some(b=>Math.abs(b.x-p.x)<(b.w+width)/2+10&&Math.abs(b.y-p.y)<b.h/2+15))continue;
+   boxes.push({x:p.x,y:p.y,w:width,h:18});
+   seen.add(e.name);
+   L.marker(midpoint,{interactive:false,keyboard:false,icon:L.divIcon({className:'practice-street-label',html:esc(e.name),iconSize:[width,18],iconAnchor:[width/2,9]})}).addTo(labelLayer);
+  }
  }
  function options(){if(!trip)return [];return practiceChoices(network,trip).sort((a,b)=>angle(trip.heading,a.heading)-angle(trip.heading,b.heading));}
  function choiceLabel(c){const reverse=uTurnChoice(network,trip),delta=angle(trip.heading,c.heading);return c.edge===reverse?.edge&&c.to===reverse?.to?'U-turn':Math.abs(delta)>150?(delta<0?'Sharp left':'Sharp right'):turnName(delta);}
  function defaultChoice(){const opts=options();const reverse=uTurnChoice(network,trip);selected=opts.reduce((best,c,i)=>!(c.edge===reverse?.edge&&c.to===reverse?.to)&&(best<0||Math.abs(angle(trip.heading,c.heading))<Math.abs(angle(trip.heading,opts[best].heading)))?i:best,-1);}
  function message(s){$('#practice-message').textContent=s;}
- function drawTrip(){tripLayer.clearLayers();choiceLayer.clearLayers();if(!trip)return;
- if(reveal||review||trip.status==='arrived'||destinationIsNear(network,trip))L.marker(network.nodes[trip.target.node],{icon:L.divIcon({className:'practice-target-pin',html:'◎',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(tripLayer).bindTooltip(esc(trip.target.label));
+ function drawTrip(){turnLine=[];tripLayer.clearLayers();choiceLayer.clearLayers();if(!trip)return;
+ if(showTarget())L.marker(network.nodes[trip.target.node],{icon:L.divIcon({className:'practice-target-pin',html:'◎',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(tripLayer).bindTooltip(esc(trip.target.label));
  if(trip.blocked)L.marker([39.2518212,-84.4674834],{icon:L.divIcon({className:'practice-rail-pin',html:'×',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(tripLayer).bindTooltip('Rail crossing occupied · road closed');
  L.marker(network.nodes[trip.node],{zIndexOffset:1000,icon:L.divIcon({className:'practice-unit',html:`<span style="transform:rotate(${trip.heading}deg)">▲</span>`,iconSize:[16,16],iconAnchor:[8,8]})}).addTo(tripLayer);
  const c=options()[selected];if(c&&trip.status==='driving'&&!review){
   const step=network.travel(trip.node,c,trip.target.node,trip.blocked),line=step?.segments.flatMap(s=>s.ll)||network.path(c);
+  turnLine=line;
   L.polyline(line,{className:'practice-turn-outline',color:'#795500',weight:11,opacity:.95,interactive:false}).addTo(choiceLayer);
   L.polyline(line,{className:'practice-turn-preview',color:'#ffd442',weight:7,opacity:1,interactive:false}).addTo(choiceLayer);
   if(line.length>1){const heading=bearing(line.at(-2),line.at(-1));L.marker(line.at(-1),{interactive:false,zIndexOffset:500,icon:L.divIcon({className:'practice-turn-arrow',html:`<svg viewBox="0 0 36 44" style="transform:rotate(${heading}deg) translateY(-14px)" aria-hidden="true"><path d="M18 3 L33 22 H24 V41 H12 V22 H3 Z" fill="#ffd442" stroke="#795500" stroke-width="2.5" stroke-linejoin="round"/></svg>`,iconSize:[30,37],iconAnchor:[15,18]})}).addTo(choiceLayer);}
  }
 
+ }
+ function drawView(){
+  const visible=inCab&&!review;
+  $('.practice-main').classList.toggle('is-driving-view',visible);
+  $('#practice-map').inert=visible;
+  cab.hidden=!visible;
+  $('#practice-overhead').setAttribute('aria-pressed',String(!visible));
+  $('#practice-cab').setAttribute('aria-pressed',String(visible));
+  $('#practice-cab').disabled=review;
+  const go=$('[data-drive="go"]');
+  go.textContent='↑ Drive';
+  if(!visible)return;
+  driver??=driverView(cab,network);
+  const station=network.targets.find(t=>t.kind==='station');
+  const chosen=trip?.status==='driving'?options()[selected]:null;
+  const next=chosen&&network.travel(trip.node,chosen,trip.target.node,trip.blocked);
+  const crossing=next&&network.choices(next.node,trip.blocked).find(c=>c.name!==chosen.name&&c.name!=='Access road');
+  const facing=trip?.history.length?trip.heading:chosen?.heading??trip?.heading??network.choices(station.node).find(c=>c.name===station.street).heading;
+  driver.show({
+   heading:facing,position:network.nodes[trip?.node??station.node],path:turnLine,blocked:trip?.blocked,
+   landmarks,names,target:trip&&showTarget()?network.nodes[trip.target.node]:null,
+   crossing:crossing?.name,road:chosen?.name,
+   sideRoads:network.choices(trip?.node??station.node,trip?.blocked).filter(c=>c.name!=='Access road'),
+   instruction:!trip?'Station 96 · Start a new practice':trip.status==='arrived'?'Destination reached':
+    chosen?choiceLabel(chosen)+' · '+(names?chosen.name:direction(chosen.heading)):'↓ Select a U-turn'
+  });
+  if(driver.moving){
+   root.querySelectorAll('[data-choice],[data-drive]').forEach(b=>b.disabled=b!==go);
+   go.textContent=driver.paused?'↑ Resume':'↑ Brake';
+  }
  }
  function draw(){const active=!!trip,paused=review||trip?.status!=='driving',opts=options();selected=Math.min(selected,Math.max(0,opts.length-1));
  $('.practice-dispatch').innerHTML=trip?`<span class="eyebrow">${trip.status==='arrived'?'ARRIVED':review?'PAUSED FOR REVIEW':trip.leg==='return'?'RETURN TRIP':'YOUR ASSIGNMENT'} · ${trip.mode==='hospital'?'HOSPITAL PRACTICE':trip.call.area==='lincoln'?'LINCOLN HEIGHTS':'WOODLAWN'}</span><h2>${esc(trip.target.label)}</h2><p>${esc(['address','street'].includes(trip.target.kind)?(trip.target.area==='lincoln'?'Lincoln Heights':'Woodlawn'):trip.target.address)}</p><small>From ${esc(trip.origin.label)}${trip.origin.address!==trip.origin.label?' · '+esc(trip.origin.address):''}</small>${destinationIsNear(network,trip)&&trip.status==='driving'?'<div class="practice-nearby">'+(trip.target.kind==='hospital'?'Hospital approach · follow the campus pin':'Destination nearby · pin is now visible')+'</div>':''}${trip.target.id==='bethesda'?'<p class="practice-highway-options"><b>Bethesda North approaches</b><br>Glendale–Milford Road → Pfeiffer Road → Montgomery Road<br>SR-126 east → I-71 north → Pfeiffer Road<br>I-275 east toward I-71 / Columbus → Exit 50 · US-22 / OH-3 · Montgomery / Morrow</p>':''}${trip.blocked?'<div class="practice-train-alert">⚠ Train occupying the tracks past Marion. Crossing closed — find another way.</div>':''}`:'<span class="eyebrow">READY WHEN YOU ARE</span><h2>Your district, one turn at a time.</h2><p>Choose a mode above and start a new practice.</p>';
@@ -66,30 +172,56 @@ export async function mountDistrictPractice(){
  $('.practice-next-move').innerHTML=chosen&&!paused?`<span class="eyebrow">${trip.origin.stationExit&&!trip.history.length?'LEAVING THE FIREHOUSE':'NEXT MOVE'}</span><strong>${esc(choiceLabel(chosen))}${names?' onto '+esc(chosen.name):' · '+['north','northeast','east','southeast','south','southwest','west','northwest'][Math.round(chosen.heading/45)%8]}</strong><span>${names&&chosen.ref?esc(chosen.ref)+' · ':''}${stepDistance(next?.meters||0)} this press${names&&chosen.sign?' · '+esc(chosen.sign):''}</span>`:'';
  $('.practice-review-note').textContent=review||trip?.status==='arrived'?'Every turn is recorded below. Select a recorded move to inspect it on the map.':names?'Your turns are recorded as you drive. Pause to review the complete route.':'Street names and the turn log stay hidden during practice. Pause & review to reveal them.';
  const history=trip?.history||[],entries=[];for(const [i,h] of history.entries()){const last=entries.at(-1);if(last&&h.turn==='Continue'&&last.road===h.road&&last.leg===h.leg){last.meters+=h.meters;last.indices.push(i);}else entries.push({...h,indices:[i]});}$('.practice-log').innerHTML=(names||review||trip?.status==='arrived')?entries.map((h,i)=>`<li><button data-history="${i}"><b>${esc(h.turn)} · ${esc(h.road)}</b><span>${h.leg==='return'?'Return':'Outbound'} · ${miles(h.meters)}</span></button></li>`).join(''):'';
- $('.practice-choices').querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{selected=Number(b.dataset.choice);draw();$('#practice-map').focus({preventScroll:true});});
- $('.practice-log').querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>{review=true;const h=entries[Number(b.dataset.history)],line=h.indices.flatMap(i=>network.edges[history[i].edge].ll);instance.fitBounds(line,{padding:[55,55],maxZoom:18});draw();drawRoads();L.polyline(line,{color:'#eea62b',weight:9}).addTo(choiceLayer);});
+ $('.practice-choices').querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{selected=Number(b.dataset.choice);draw();focusView();});
+ $('.practice-log').querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>{driver?.finish();review=true;const h=entries[Number(b.dataset.history)],line=h.indices.flatMap(i=>network.edges[history[i].edge].ll);instance.fitBounds(line,{padding:[55,55],maxZoom:18});draw();drawRoads();L.polyline(line,{color:'#eea62b',weight:9}).addTo(choiceLayer);});
  if(trip?.status==='arrived')message(trip.leg==='return'?'Return complete. Review all turns or start another practice.':'Destination reached. Review your route or practice the trip back.');
- drawTrip();save();
+ drawTrip();drawLabels();drawView();save();
  }
- function act(action){if(!trip||review||trip.status!=='driving')return;const opts=options();if(!opts.length){message('No available road here. Restart this trip.');return;}if(action==='left'||action==='right'){const choice=turnChoice(network,trip,action,opts[selected]);if(!choice){message('No forward direction here. Press ↓ to select a legal U-turn.');return;}selected=opts.findIndex(c=>c.edge===choice.edge&&c.to===choice.to);message('Direction selected. Press ↑ to drive.');draw();return;}
+ function act(action){if(!trip||review||trip.status!=='driving')return;
+ if(driver?.moving){
+  if(action==='go'){
+   const paused=driver.brake();
+   $('[data-drive="go"]').textContent=paused?'↑ Resume':'↑ Brake';
+   message(paused?'Stopped. Press ↑ to resume.':'Driving. Press ↑ to brake.');
+  }
+  return;
+ }
+ const opts=options();if(!opts.length){message('No available road here. Restart this trip.');return;}if(action==='left'||action==='right'){const choice=turnChoice(network,trip,action,opts[selected]);if(!choice){message('No forward direction here. Press ↓ to select a legal U-turn.');return;}selected=opts.findIndex(c=>c.edge===choice.edge&&c.to===choice.to);message('Direction selected. Press ↑ to drive.');draw();return;}
  let c=opts[selected];if(action==='back'){c=uTurnChoice(network,trip);if(!c){message('No legal U-turn here. Choose an available road.');return;}selected=opts.findIndex(o=>o.edge===c.edge&&o.to===c.to);message('U-turn selected. Press ↑ to make the turn.');draw();return;}
 
  if(!c){message('Select a direction first. Press ↓ to set up a U-turn.');return;}
  const approachingHospital=trip.target.kind==='hospital'&&!destinationIsNear(network,trip);
- if(drive(network,trip,c)){review=false;defaultChoice();message('At the next practice point. Choose your next move.');if(approachingHospital&&destinationIsNear(network,trip))instance.fitBounds([network.nodes[trip.node],network.nodes[trip.target.node]],{padding:[65,65],maxZoom:16});else instance.panTo(network.nodes[trip.node],{animate:false});draw();}
+ const moved={...trip,history:[...trip.history]};
+ if(!drive(network,moved,c))return;
+ function arrive(){trip=moved;review=false;defaultChoice();message('At the next practice point. Choose your next move.');if(approachingHospital&&destinationIsNear(network,trip))instance.fitBounds([network.nodes[trip.node],network.nodes[trip.target.node]],{padding:[65,65],maxZoom:16});else instance.panTo(network.nodes[trip.node],{animate:false});draw();}
+ if(!inCab){arrive();return;}
+ const path=moved.history.slice(trip.history.length).flatMap(h=>network.path(h));
+ driver.start(path,/motorway|trunk/.test(network.edges[c.edge].kind),arrive);
+ message('Driving. Press ↑ to brake. Stops automatically at the next practice point.');
+ drawView();
  }
- root.querySelectorAll('[data-drive]').forEach(b=>b.onclick=()=>{act(b.dataset.drive);$('#practice-map').focus({preventScroll:true});});
+ $('#practice-overhead').onclick=()=>{driver?.finish();inCab=false;draw();focusView();};
+ $('#practice-cab').onclick=()=>{inCab=true;draw();focusView();};
+ $('.driver-rate').onchange=focusView;
+ root.querySelectorAll('[data-drive]').forEach(b=>b.onclick=()=>{act(b.dataset.drive);focusView();});
  function key(e){if(!root.isConnected||e.altKey||e.ctrlKey||e.metaKey||e.repeat||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const action={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'go',ArrowDown:'back'}[e.key];if(action){e.preventDefault();act(action);}}
  document.addEventListener('keydown',key);
  function setMode(){root.querySelectorAll('[data-practice-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.practiceMode===mode)));$('#practice-place-label').hidden=mode!=='landmark';$('#practice-hospital-label').hidden=mode!=='hospital';$('#practice-mode-note').textContent=mode==='hospital'?'Start at a random address or labeled street practice point. Find the selected hospital, then navigate back. Streets rotate before repeating.':mode==='address'?'Start at Woodlawn FD, 10121 Springfield Pike. Streets rotate before repeating. Find a random mapped address or a labeled street practice point.':'Start at Woodlawn FD, 10121 Springfield Pike. Find a marked destination.';}
  function places(){const area=$('#practice-area').value;$('#practice-place').innerHTML='<option value="random">Random marked location</option>'+network.targets.filter(t=>t.kind==='landmark'&&(area==='all'||t.area===area)).map(t=>`<option value="${t.id}">#${t.number} · ${esc(t.label)}</option>`).join('');}
  root.querySelectorAll('[data-practice-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.practiceMode;setMode();});$('#practice-area').onchange=places;places();setMode();
- $('#practice-start').onclick=()=>{try{trip=newTrip(network,{mode,area:$('#practice-area').value,destination:$('#practice-place').value,hospital:$('#practice-hospital').value,selection});review=false;reveal=false;$('#practice-reveal').checked=false;$('#practice-setup-error').hidden=true;defaultChoice();instance.setView(network.nodes[trip.node],16);message('Choose left or right, then press ↑ to drive. ↓ selects a U-turn for you to confirm.');draw();drawRoads();$('#practice-map').focus({preventScroll:true});}catch(e){$('#practice-setup-error').hidden=false;$('#practice-setup-error').textContent=e.message;}};
- $('#practice-names').onchange=e=>{names=e.target.checked;draw();drawRoads();};$('#practice-reveal').onchange=e=>{reveal=e.target.checked;drawTrip();};
+ $('#practice-start').onclick=()=>{try{trip=newTrip(network,{mode,area:$('#practice-area').value,destination:$('#practice-place').value,hospital:$('#practice-hospital').value,selection});driver?.cancel();review=false;reveal=false;$('#practice-reveal').checked=false;$('#practice-setup-error').hidden=true;defaultChoice();instance.setView(network.nodes[trip.node],16);message('Choose left or right, then press ↑ to drive. ↓ selects a U-turn for you to confirm.');draw();drawRoads();focusView();}catch(e){$('#practice-setup-error').hidden=false;$('#practice-setup-error').textContent=e.message;}};
+ function updateBuildings(){
+  save();
+  renderBuildings(raised,landmarks||review);
+  drawLabels();
+ }
+ $('#practice-landmarks').onchange=e=>{landmarks=e.target.checked;updateBuildings();drawView();};
+ $('#practice-3d').onchange=e=>{raised=e.target.checked;updateBuildings();};
+ $('#practice-names').onchange=e=>{names=e.target.checked;draw();};$('#practice-reveal').onchange=e=>{reveal=e.target.checked;drawTrip();drawLabels();drawView();};
  $('#practice-center').onclick=()=>{if(trip)instance.setView(network.nodes[trip.node],16);};
- $('#practice-review').onclick=()=>{review=!review;draw();drawRoads();if(review&&trip.history.length)instance.fitBounds(trip.history.flatMap(h=>network.edges[h.edge].ll),{padding:[35,35],maxZoom:17});else if(trip)instance.setView(network.nodes[trip.node],16);};
- $('#practice-return').onclick=()=>{if(returnTrip(trip)){review=false;defaultChoice();message('Navigate back to your starting point.');draw();drawRoads();$('#practice-map').focus({preventScroll:true});}};
- $('#practice-restart').onclick=()=>{if(!trip)return;trip.node=trip.origin.node;trip.history=trip.history.filter(h=>h.leg!==trip.leg);trip.meters=trip.history.reduce((n,h)=>n+h.meters,0);trip.status='driving';trip.heading=trip.origin.heading??0;trip.legStarted=Date.now();review=false;defaultChoice();message('Trip restarted. The same crossing conditions apply.');instance.setView(network.nodes[trip.node],16);draw();drawRoads();};
- instance.on('moveend zoomend',drawRoads);const observer=new ResizeObserver(()=>instance.invalidateSize());observer.observe($('#practice-map'));cleanup=()=>{document.removeEventListener('keydown',key);observer.disconnect();};
+ $('#practice-review').onclick=()=>{driver?.finish();review=!review;draw();drawRoads();if(review&&trip.history.length)instance.fitBounds(trip.history.flatMap(h=>network.edges[h.edge].ll),{padding:[35,35],maxZoom:17});else if(trip)instance.setView(network.nodes[trip.node],16);};
+ $('#practice-return').onclick=()=>{if(returnTrip(trip)){review=false;defaultChoice();message('Navigate back to your starting point.');draw();drawRoads();focusView();}};
+ $('#practice-restart').onclick=()=>{if(!trip)return;driver?.cancel();trip.node=trip.origin.node;trip.history=trip.history.filter(h=>h.leg!==trip.leg);trip.meters=trip.history.reduce((n,h)=>n+h.meters,0);trip.status='driving';trip.heading=trip.origin.heading??0;trip.legStarted=Date.now();review=false;defaultChoice();message('Trip restarted. The same crossing conditions apply.');instance.setView(network.nodes[trip.node],16);draw();drawRoads();};
+ instance.on('moveend resize',drawRoads);const observer=new ResizeObserver(()=>instance.invalidateSize());observer.observe($('#practice-map'));cleanup=()=>{driver?.destroy();document.removeEventListener('keydown',key);observer.disconnect();};
  if(trip){defaultChoice();instance.setView(network.nodes[trip.node],16);}draw();drawRoads();
 }

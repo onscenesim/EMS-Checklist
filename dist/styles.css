@@ -850,7 +850,12 @@ main.stopwatch-screen{position:fixed;inset:0;z-index:30;width:100%;height:100vh;
 .practice-checkpoint-label{font:700 10px/18px system-ui;color:#304e6a;background:#fffffff0;border:1px solid #8ba0b1;border-radius:4px;text-align:center;white-space:nowrap;padding:1px 4px;pointer-events:none}
 .practice-highway-options{font-size:12px!important;line-height:1.7;color:#354f68;background:#ffffffa6;padding:10px 12px;border-radius:6px;margin-top:12px!important}
 
-.practice-warehouse-label{font-size:10px;font-weight:800;letter-spacing:.06em;text-align:center;color:#263442;text-shadow:0 1px 2px white,0 -1px 2px white;white-space:nowrap;pointer-events:none}
+#practice-map .practice-building-layer{position:absolute;pointer-events:none}
+.practice-landmark-label{pointer-events:none}
+.practice-landmark-label span{display:flex;align-items:center;justify-content:center;width:100%;height:100%;box-sizing:border-box;white-space:nowrap;font:750 11px/1 system-ui;border:1.5px solid white;border-radius:6px;box-shadow:0 1px 2px #15283d55,0 2px 5px #15283d29}
+.practice-map-tools label{min-height:24px;cursor:pointer}
+.practice-map-tools input{margin:0;width:16px;height:16px}
+@media(max-width:520px){.practice-map-badge{bottom:40px}#practice-map .leaflet-control-attribution{font-size:9px}.practice-map-tools{display:grid;grid-template-columns:auto auto;gap:8px 10px}.practice-map-tools .button{grid-column:1/-1}}
 
 .syringe-size{display:inline-flex;align-items:center;gap:4px;width:fit-content;max-width:100%;margin-top:5px;padding:3px 6px;border:1px solid #c7d8e7;border-radius:5px;background:#edf4fa;color:#25496c;font-size:11px;font-weight:700;line-height:1.25;text-align:left;white-space:normal}
 .syringe-size svg{width:15px;height:15px;flex:none}
@@ -859,3 +864,39 @@ main.stopwatch-screen{position:fixed;inset:0;z-index:30;width:100%;height:100vh;
 .push-pull-guide summary{font-weight:800;color:#174d89;cursor:pointer}
 .push-pull-guide ol{padding-left:20px;margin:8px 0}
 .push-pull-guide li+li{margin-top:4px}
+
+/* District practice · windshield and controls */
+.practice-views{display:flex;background:#e8eef4;gap:4px;padding:5px;border:1px solid #d9e1e7;border-bottom:none}
+.practice-views button{display:flex;align-items:center;justify-content:center;gap:7px;flex:1;border:0;background:transparent;color:#314f65;font:inherit;font-weight:750;font-size:14px;border-radius:7px;min-height:38px;cursor:pointer}
+.practice-views button[aria-pressed=true]{background:#143955;color:#fff;box-shadow:0 1px 4px #112b4233}
+.practice-views button:disabled{opacity:.5;cursor:default}
+.is-driving-view :is(.map-compass,.practice-map-badge,#practice-map){visibility:hidden}
+.is-driving-view :is(label:has(#practice-3d),#practice-center),#practice-driver[hidden],.driver-pin[hidden]{display:none}
+#practice-driver{position:absolute;inset:0;overflow:hidden;background:#182938;outline-offset:-3px;isolation:isolate}
+#practice-driver:focus-visible{outline:3px solid #ffcf56}
+#practice-driver canvas,.driver-glass{position:absolute;inset:0;width:100%;height:100%}
+.driver-glass{background:linear-gradient(#08213580,transparent 22%),url("practice-cab.svg") center bottom/100% 43% no-repeat;box-shadow:inset 0 6px 0 #15232e;pointer-events:none}
+.driver-glass:before,.driver-glass:after{content:"";position:absolute;top:0;width:6%;height:88%;background:linear-gradient(90deg,#121c28 65%,#435263 85%,#142332);clip-path:polygon(0 0,100% 0,0 100%)}
+.driver-glass:after{right:0;transform:scaleX(-1)}
+.driver-nav,.driver-pin{position:absolute;top:15px;left:50%;transform:translateX(-50%);display:flex;align-items:center;max-width:86%;background:#0c2234ee;color:#fff;border:1px solid #ffffff42;box-shadow:0 2px 6px #00112330;border-radius:10px;font-size:14px;font-weight:700;line-height:1.3}
+.driver-nav{width:max-content;padding:9px 15px;gap:11px}
+.driver-compass{color:#ffda57;padding-right:11px;border-right:1px solid #ffffff66}
+.driver-pin{top:auto;bottom:26%;gap:6px;padding:4px 12px;border-radius:24px;background:#a9322a}
+.driver-pin i{font-size:20px;font-style:normal}
+.driver-dashboard{position:absolute;inset:auto 2% 0;height:12%;display:flex;align-items:center;justify-content:space-between;color:white;font-variant-numeric:tabular-nums}
+.driver-speed{display:flex;align-items:baseline;gap:6px;position:absolute;left:50%;bottom:6%;transform:translateX(-50%);font-size:10px;color:#a2eaeb;letter-spacing:1px;font-weight:800;line-height:1.1}
+.driver-speed b{color:white;font-size:30px}
+.driver-dashboard :is(button,select){width:auto;max-width:32%;min-height:36px;padding:6px 8px;font:inherit;font-size:12px;font-weight:700;color:white;background:#162839;border:1px solid #677c8d;border-radius:7px;cursor:pointer}
+.driver-unit{font-size:11px;letter-spacing:2px;font-weight:800;color:#b7cad6;margin-right:3%}
+#practice-driver:not(.in-motion) .driver-skip,.in-motion .driver-unit{display:none}
+@media(max-width:600px){
+ .driver-nav{font-size:12px;padding:8px 10px;gap:7px}
+ .driver-compass{padding-right:7px}
+ .driver-speed{align-items:center;flex-direction:column;gap:0;font-size:9px}
+ .driver-speed b{font-size:22px}
+ .driver-dashboard :is(button,select){font-size:11px;padding:5px}
+}
+.driver-look{position:absolute;bottom:26%;left:4%;min-height:38px;padding:7px 12px;border:1px solid #fff9;border-radius:18px;background:#132838c9;color:white;font:inherit;font-weight:700;font-size:12px;cursor:pointer}
+.driver-look[data-look="75"]{left:auto;right:4%}
+.driver-look[aria-pressed=true]{background:#fff;color:#13354c}
+.in-motion .driver-look,body:has(.is-driving-view) ems-eight-ball[floating]{display:none}

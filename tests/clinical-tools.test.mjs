@@ -11,13 +11,13 @@ test('classic Parkland uses kg and percent, preserves decimals, and rejects inva
  assert.equal(parkland(70,'kg',2.5).total,700);assert.equal(parkland(70,'kg',100).total,28000);
  for(const args of [[70,'kg',0],[70,'kg',101],[70,'kg',''],[0,'kg',20],['','kg',20],[70,'oz',20],[Infinity,'kg',20],[70,'kg',Infinity],[1e308,'kg',100]])assert.equal(parkland(...args),null);
 });
-test('rule-of-9s retains S502 child percentages without inventing the unlisted cell',()=>{
+test('rule-of-9s retains S507 child percentages without inventing the unlisted cell',()=>{
  assert.equal(ruleOfNines.find(r=>r[0]==='Each leg')[2],14);
  assert.equal(ruleOfNines.find(r=>r[0]==='Genitals / perineum')[2],null);
  assert.equal(ruleOfNines.reduce((n,[region,adult])=>n+adult*(region.startsWith('Each ')?2:1),0),100);
 });
 
-test('S505 pain chart preserves height bands and IV / IM doses at carried 50 mg/mL',()=>{
+test('S510 pain chart preserves height bands and IV / IM doses at carried 50 mg/mL',()=>{
  assert.deepEqual(ketaminePainTable.map(r=>[r.height,r.ivMg,r.ivMl,r.imMg,r.imMl]),[
   ['<4′11″',7.5,.15,30,.6],['5′–5.5″',10,.2,40,.8],['5.5′–5′11″',15,.3,60,1.2],['6′–6′5″',17.5,.35,70,1.4],['>6′5″',20,.4,80,1.6]
  ]);

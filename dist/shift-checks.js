@@ -14,7 +14,6 @@ const sections = [
       ['etco2', 'Monitor ETCO₂ supplies present'],
       ['radio', 'Personal radio present with batteries'],
       ['vein-finder', 'Vein finder present'],
-      ['shears', 'Personal shears present'],
       ['gloves', 'Medium gloves stocked'],
       ['serious-call', 'Full recheck and seal pop completed', 'If there was a serious call'],
     ],
@@ -25,6 +24,7 @@ const sections = [
     timing: 'Complete from your parked car before driving away. Go back and finish anything you missed.',
     color: 'teal',
     items: [
+      ['shoes', 'Put your shoes in car'],
       ['belongings', 'All personal belongings in their proper places'],
       ['gear', 'Gear put away'],
       ['oxygen', 'Main ambulance O₂ tank off'],
