@@ -118,7 +118,7 @@ export function driverView(element,network) {
     }
     info.textContent=instruction;
     element.classList.toggle('turn-queued',!!plan?.turn);
-    pin.hidden=!state.target||state.arrivedCampus;
+    pin.hidden=!state.target||state.arrivedCampus||!!state.arrival;
     if(state.target){
       const d=distance(position,state.target);
       pin.querySelector('i').style.transform='rotate('+angle(heading+look,bearing(position,state.target))+'deg)';

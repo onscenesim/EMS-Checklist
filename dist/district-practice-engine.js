@@ -2,11 +2,15 @@ export const distance=(a,b)=>Math.hypot((a[0]-b[0])*111000,(a[1]-b[1])*86000);
 export const bearing=(a,b)=>(Math.atan2((b[1]-a[1])*86000,(b[0]-a[0])*111000)*180/Math.PI+360)%360;
 export const angle=(a,b)=>((b-a+540)%360)-180;
 export function turnName(delta){return Math.abs(delta)>150?'U-turn':Math.abs(delta)<25?'Continue':delta<0?'Turn left':'Turn right';}
+export const practiceRoadName=e=>e.name==='Access road'&&['Guard entrance','Pool','Rec Center','FD lot','Glenwood Gardens','Glendale Place'].includes(e.sign)?e.sign:e.name;
 export function createNetwork(data){
  const adjacent=data.nodes.map(()=>[]);
  data.edges.forEach((e,id)=>{if(e.one!==-1)adjacent[e.a].push({edge:id,to:e.b,reverse:false});if(e.one!==1)adjacent[e.b].push({edge:id,to:e.a,reverse:true});});
  const path=c=>c.reverse?[...data.edges[c.edge].ll].reverse():data.edges[c.edge].ll;
- const choices=(node,blocked=false)=>adjacent[node].filter(c=>!blocked||!data.edges[c.edge].rail).map(c=>({...c,heading:bearing(path(c)[0],path(c)[1]),name:data.edges[c.edge].name,sign:data.edges[c.edge].sign||'',ref:data.edges[c.edge].ref||''})).filter((c,i,a)=>a.findIndex(x=>x.to===c.to&&x.name===c.name)===i);
+ const choices=(node,blocked=false)=>adjacent[node].filter(c=>!blocked||!data.edges[c.edge].rail).map(c=>{
+  const e=data.edges[c.edge],name=practiceRoadName(e),ll=path(c);
+  return {...c,heading:bearing(ll[0],ll[1]),name,sign:name===e.name?e.sign||'':'',ref:e.ref||''};
+ }).filter((c,i,a)=>a.findIndex(x=>x.to===c.to&&x.name===c.name)===i);
  function reachable(start,blocked=false){const seen=new Set([start]),q=[start];for(const n of q)for(const c of choices(n,blocked))if(!seen.has(c.to)){seen.add(c.to);q.push(c.to);}return seen;}
  // Each press advances a bounded distance. Hospital drives stop frequently, even without a junction.
  function travel(node,choice,target,blocked=false,arrived=n=>n===target){
@@ -20,7 +24,7 @@ export function createNetwork(data){
    const previous=node;node=c.to;if(arrived(node)||traveled>=limit)break;
    const next=choices(node,blocked).filter(x=>x.to!==previous);if(next.length!==1)break;
    // Keep entrances, exits and changes of road as separate decisions.
-   const upcoming=data.edges[next[0].edge];if(upcoming.name!==e.name||upcoming.kind!==e.kind||upcoming.nearHospital&&!e.nearHospital)break;c=next[0];
+   const upcoming=data.edges[next[0].edge];if(practiceRoadName(upcoming)!==practiceRoadName(e)||upcoming.kind!==e.kind||upcoming.nearHospital&&!e.nearHospital)break;c=next[0];
   }
   return {node,segments,meters:traveled};
  }

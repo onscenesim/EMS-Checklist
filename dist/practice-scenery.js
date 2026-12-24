@@ -107,18 +107,26 @@ export function scenery(){
 }
 
 // Faceted foliage sprites, scaled and depth-sorted with the road geometry.
-export function roadsideTree(ctx,x,y,height,seed,worn){
-  const green=worn?['#c6d944','#91b937','#54933f','#287149','#16534b']:
+export function roadsideTree(ctx,x,y,height,seed,worn,young=false){
+  const oak=!young&&seed%3===1,elm=!young&&seed%3===2;
+  const green=young&&seed%3!==0?
+    (seed%2?['#ffb553','#fa7441','#d84529','#a42425','#6b2531']:['#ffdc6a','#f8b343','#e67d37','#b34d2f','#833631']):
+    oak?['#bcd650','#92bd41','#649a31','#40793a','#234e3f']:
+    elm?['#cfed62','#8bc84d','#5dad4b','#398446','#246047']:worn?['#c6d944','#91b937','#54933f','#287149','#16534b']:
     seed%3?['#dafa4a','#93e932','#44ca29','#1f9b38','#0b6d47']:
     ['#b7fe64','#68e63c','#20c74d','#0e9751','#126351'];
   ctx.save();
   ctx.translate(x,y);
   ctx.scale(height/100,height/100);
+  if(young){
+    ellipse(ctx,'#66412f',0,0,17,3);
+    ctx.scale(.55,1);
+  }
   ellipse(ctx,'#19363553',7,-.4,36,3.9);
   poly(ctx,'#673629',[[-9,0],[-5,-12],[-5,-55],[5,-55],[5,-9],[10,0]]);
   poly(ctx,'#bb632f',[[-9,0],[-5,-12],[-5,-55],[1,-55],[1,-4]]);
   poly(ctx,'#f2a449',[[-4,-16],[-4,-46],[-1,-45],[-2,-11]]);
-  if(seed%5===0){
+  if(!young&&seed%13===0){
     for(const [base,r] of [[-17,32],[-40,27],[-60,20]]){
       const top=base-r*1.94;
       poly(ctx,green[4],[[0,top],[-r,base-5],[-5,base],[r,base-6]]);
@@ -139,12 +147,24 @@ export function roadsideTree(ctx,x,y,height,seed,worn){
       }
       ctx.restore();
     };
-    crown(0,-53,1);
-    crown(-13,-51,.67);
-    crown(16,-56,.64);
-    crown(-2,-73,.85);
+    // Forked, spreading street trees and narrow ornamental maples.
+    const spread=young?19:oak?33:elm?28:21;
+    for(const side of [-1,1]){
+      const u=spread*side;
+      poly(ctx,'#75422e',[[0,-23],[u,-59],[u,-67],[0,-36]]);
+    }
+    if(young){
+      crown(-13,-53,.53);crown(12,-57,.56);crown(-3,-67,.76);crown(1,-84,.52);
+    }else if(oak){
+      crown(0,-55,.85);crown(-33,-59,.7);crown(33,-63,.78);
+      crown(12,-75,.78);crown(-15,-73,.82);
+    }else if(elm){
+      crown(0,-59,.78);crown(-26,-72,.68);crown(27,-74,.74);crown(1,-80,.74);
+    }else{
+      crown(0,-53,.95);crown(-13,-51,.67);crown(16,-56,.64);crown(-2,-73,.85);
+    }
   }
-  if(height>54&&seed%3===0&&!worn){
+  if(height>54&&seed%3===0&&!young){
     for(let i=0;i<5;i++){
       const u=i*5-21,v=-3-(i*3)%5;
       poly(ctx,'#318428',[[u-3,0],[u-4,v],[u,0],[u+3,v-2],[u+3,0]]);

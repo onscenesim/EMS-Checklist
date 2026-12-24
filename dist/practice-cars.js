@@ -50,3 +50,39 @@ export function drawCar(car,eye,project,polygon,oval){
   }
   top(light,.78,roof,.68,h);
 }
+
+// Flat-faced utility trucks with canvas cargo covers, painted in local space.
+export function drawTruck(car,eye,project,polygon,oval){
+  const {p:[x,z],style}=car,side=eye[0]>x?1:-1,front=eye[1]<z;
+  const dark=style===1?'#92744c':'#465538',paint=style===1?'#debc85':'#7e9054';
+  const q=(a,b,h)=>project([x+a,z+b],h);
+  const face=(color,l,r,low,high,b)=>polygon(color,[q(l,b,low),q(r,b,low),q(r,b,high),q(l,b,high)]);
+  const box=(w,b,e,low,h,c)=>{
+    face(c,-w,w,low,h,front?b:e);
+    const a=side*w;
+    polygon(dark,[q(a,b,low),q(a,e,low),q(a,e,h),q(a,b,h)]);
+    polygon(c,[q(-w,b,h),q(w,b,h),q(w,e,h),q(-w,e,h)]);
+  };
+  box(1.32,-3.75,3.75,.58,1.34,dark);
+  const cargo=()=>box(1.37,-.62,3.7,1.34,style===2?1.88:3.22,paint);
+  if(front)cargo();
+  box(1.26,-3.56,-.68,1.34,2.92,paint);
+  if(front){
+    for(const a of [-1.12,.09]){
+      face('#1f3541',a,a+1.03,1.96,2.76,-3.58);
+      face('#a1c3bc',a,a+1.03,2.58,2.76,-3.59);
+      face('#ffefab',a+.26,a+.78,1.03,1.34,-3.77);
+      face('#232828',a,a+.68,.06,.65,-3.44);
+    }
+    face('#222d29',-.52,.52,.9,1.71,-3.77);
+    for(let i=-2;i<=2;i++)face(paint,i*.19,i*.19+.06,1,1.64,-3.8);
+    face('#414b44',-1.41,1.41,.53,.84,-3.84);
+  }else cargo();
+  const a=side*1.3;
+  polygon('#274654',[q(a,-3.3,1.93),q(a,-1.51,1.93),q(a,-1.51,2.7),q(a,-3.3,2.7)]);
+  for(const b of [-2.4,1.44,2.93]){
+    const [u,v]=q(a,b,.65),r=Math.abs(q(a,b,1.3)[1]-v);
+    const w=Math.min(r,Math.abs(q(a,b+.65,.65)[0]-u));
+    oval('#20282c',u,v,w,r);oval(paint,u,v,w*.46,r*.46);
+  }
+}

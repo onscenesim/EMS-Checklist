@@ -1,4 +1,4 @@
-import {angle} from './district-practice-engine.js';
+import {angle,practiceRoadName} from './district-practice-engine.js';
 import {practiceHydrants,hydrantColors} from './practice-hydrants.js';
 
 export function mapHydrants(map,L,layer){
@@ -76,15 +76,16 @@ export function signDirections(choices,names,heading,selectedEdge){
 export function streetPosts(network,xy,width){
   const intersections=new Map(),posts=[];
   for(const edge of network.edges){
-    if(!edge.name||['Access road','Highway ramp'].includes(edge.name)||edge.kind.startsWith('motorway'))continue;
+    const name=practiceRoadName(edge);
+    if(!name||['Access road','Highway ramp'].includes(name)||edge.kind.startsWith('motorway'))continue;
     for(const id of [edge.a,edge.b]){
       if(!intersections.has(id))intersections.set(id,new Map());
       const streets=intersections.get(id);
-      if(streets.has(edge.name))continue;
+      if(streets.has(name))continue;
       const [x,z]=xy(network.nodes[id]);
       const [u,v]=xy(edge.a===id?edge.ll[1]:edge.ll.at(-2));
       const len=Math.hypot(u-x,v-z);
-      if(len)streets.set(edge.name,{x:(u-x)/len,z:(v-z)/len,w:width(edge)+1.4});
+      if(len)streets.set(name,{x:(u-x)/len,z:(v-z)/len,w:width(edge)+1.4});
     }
   }
   const station=network.targets.find(t=>t.kind==='station');

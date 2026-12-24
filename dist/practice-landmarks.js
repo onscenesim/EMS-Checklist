@@ -1,11 +1,20 @@
+import {glendaleWings,glendaleName} from './practice-civic.js';
+import {drawParkMap,parkLabels} from './practice-parks.js';
+import {poolName,basins,toLL} from './practice-woodlawn-campus.js';
+import {villasName} from './practice-villas.js';
 import {campusBuildings} from './practice-campuses.js';
 import {landmarkBuildings,buildingNameVisible} from './landmark-buildings.js';
 
-export const practiceBuildingsData=[...landmarkBuildings,...campusBuildings];
+export const practiceBuildingsData=[...landmarkBuildings,...glendaleWings,...campusBuildings];
 export const campusHeight=b=>b.levels?b.levels*3.8:b.area>12000?26:b.area>4500?19:15;
 
 // Background / lettering pairs chosen to stay legible on the pale practice map.
 const signs = {
+  [glendaleName]:['#214f84'],
+  ...Object.fromEntries(parkLabels.map(b=>[b.name,['#215840']])),
+  [poolName]:['#066479'],
+  'National Guard / Woodlawn Armory':['#375334'],
+  [villasName]:['#225d54'],
   "McDonald's": ['#ffbc0d','#362408'],
   'Kroger Fuel': ['#0056b8'],
   'Goodwill Outlet Store': ['#064997'],
@@ -33,7 +42,7 @@ const captions = {
   'Woodlawn Police Department':'Woodlawn PD',
   'Woodlawn Recreation Center':'Woodlawn Rec',
   'Woodlawn Transport Division':'Woodlawn Transport',
-  'National Guard / Woodlawn Armory':'Woodlawn Armory',
+  'National Guard / Woodlawn Armory':'National Guard',
   'Lincoln Heights Firehouse':'Lincoln Heights FD',
   'Lincoln Heights Health Center':'Lincoln Heights Health',
   'Lincoln Heights Missionary Baptist Church':'Lincoln Heights Baptist',
@@ -87,6 +96,10 @@ export function practiceBuildings(map,L) {
     ctx.setTransform(dpr,0,0,dpr,pad*dpr,pad*dpr);
     ctx.lineJoin='round';
     const bounds=map.getBounds().pad(.7);
+    drawParkMap(map,ctx,bounds,zoom);
+    for(const basin of basins)paint(basin.map(p=>{
+      const {x,y}=map.latLngToContainerPoint(toLL(p));return [x,y];
+    }),'#47d7f6','#177fa3',1.5);
     const visible=buildings.filter(b=>bounds.intersects(b.bounds));
     visible.sort((a,b)=>b.center[0]-a.center[0]);
     for(const b of visible){
@@ -119,6 +132,9 @@ export function placeSigns(map,L,layer,position,raised,boxes){
   const bounds=map.getBounds();
   const buildings=practiceBuildingsData.filter(b=>b.name && bounds.contains(b.center)
     && buildingNameVisible(b,position,zoom));
+  const villas={name:villasName,center:[39.243409,-84.460161],area:0};
+  const pool={name:poolName,center:toLL([-199,19]),area:0};
+  for(const place of [villas,pool,...parkLabels])if(bounds.contains(place.center))buildings.push(place);
   const priority=b=>b.campus?3:b.station?2:signs[b.name]?1:0;
   buildings.sort((a,b)=>priority(b)-priority(a)||b.area-a.area);
   const ctx=document.createElement('canvas').getContext('2d');
