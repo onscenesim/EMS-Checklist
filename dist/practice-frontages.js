@@ -43,7 +43,7 @@ export function frontage(b,p,ring,height){
   return {style,finish:finishes[palette],seed,front,top};
 }
 
-export function drawFrontage(design,front,top,len,sun,accent,face,triangle,detail,loadingWidth){
+export function drawFrontage(design,front,top,len,sun,accent,face,detail,loadingWidth){
   const {style,finish,seed}=design;
   const [light,dark,trim,cream]=finish,base=sun?light:dark;
   const color=accent||trim;
@@ -54,30 +54,20 @@ export function drawFrontage(design,front,top,len,sun,accent,face,triangle,detai
   stripe('#68554d',0,.4);
   stripe(color,top-.46,.46);
   stripe(cream,top-.11,.11);
-  if(style==='shed'||style==='studio'){
-    const rise=Math.min(1.95,len*.19);
-    triangle(trim,.5,.5,top,top+rise);
-    triangle(base,.5,.44,top,top+rise*.82);
-    if(style==='shed'){
-      if(detail&&front&&len>3){
-        const r=Math.min(2.45,len*.32);
-        panel(trim,center-r,center+r,0,2.45);
-        panel(cream,center-r+.13,center+r-.13,0,2.28);
-        for(let j=.38;j<2.28;j+=.4)panel(dark,center-r+.13,center+r-.13,j,j+.05);
-      }
-      return;
+  if(style==='shed'){
+    if(detail&&front&&len>3){
+      const r=Math.min(2.45,len*.32);
+      panel(trim,center-r,center+r,0,2.45);
+      panel(cream,center-r+.13,center+r-.13,0,2.28);
+      for(let j=.38;j<2.28;j+=.4)panel(dark,center-r+.13,center+r-.13,j,j+.05);
     }
+    return;
   }
-  if(style==='factory'||style==='mill'){
+  if(style==='mill'){
     const spans=Math.max(1,Math.round(len/13));
     for(let i=0;i<spans;i++){
-      if(style==='mill'){
-        panel(dark,i*len/spans,i*len/spans+.46,0,top+.6);
-        panel(cream,i*len/spans,i*len/spans+.46,top+.5,top+.7);
-      }else{
-        triangle(trim,(i+.5)/spans,.5/spans,top,top+1.52);
-        triangle('#74c5db',(i+.5)/spans,.4/spans,top,top+.96);
-      }
+      panel(dark,i*len/spans,i*len/spans+.46,0,top+.6);
+      panel(cream,i*len/spans,i*len/spans+.46,top+.5,top+.7);
     }
   }
   if(!detail||len<2.3)return;

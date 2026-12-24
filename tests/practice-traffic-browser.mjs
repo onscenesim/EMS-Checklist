@@ -15,13 +15,20 @@ try{
    window.labels=[];
    const fill=proto.fill;
    proto.fill=function(...args){
-     if(this.fillStyle==='#ffbd30'&&this.canvas.closest('#practice-driver'))window.signalDrawn=true;
+     if(this.fillStyle==='#ffbd30')window.signalBuffer=this.canvas;
      if(this.fillStyle==='#1a2132')window.carDrawn=true;
      return fill.apply(this,args);
    };
-   proto.fillText=function(...args){if(this.canvas.closest('#practice-driver'))window.labels.push(args[0]);return original.apply(this,args);};
+   proto.fillText=function(...args){if(args[0]==='STOP')window.stopBuffer=this.canvas;
+     window.labels.push(args[0]);return original.apply(this,args);};
  });
  await page.goto('http://127.0.0.1:4173/#learn-district');
+ const checkWorld=async key=>{
+   assert.ok(await page.evaluate(k=>{
+     const canvas=window[k],screen=document.querySelector('#practice-driver canvas');
+     return canvas&&canvas!==screen&&canvas.height<=300&&canvas.width<screen.width;
+   },key),key+' uses the scaled scenery layer');
+ };
  const open=async(node,heading,filename)=>{
    const trip=newTrip(network,{destination:'lincoln-fd--main',rng:()=>.8});
    trip.node=node;trip.heading=heading;trip.origin={...trip.origin,node,stationExit:false};
@@ -36,8 +43,9 @@ try{
  };
  await cab.waitFor();
  await open(7509,5,'signal');
- assert.ok(await page.evaluate(()=>window.signalDrawn));
+ await checkWorld('signalBuffer');
  const stop=await open(7347,96,'all-way');
+ await checkWorld('stopBuffer');
  assert.ok(stop.includes('STOP')&&stop.includes('ALL WAY'));
  const minor=await open(12452,273,'west');
  assert.ok(minor.includes('STOP')&&!minor.includes('ALL WAY'));
@@ -50,7 +58,7 @@ try{
  await open(7505,5,'pike');
  await page.setViewportSize({width:390,height:844});
  await open(7509,5,'phone-signal');
- assert.ok(await page.evaluate(()=>window.signalDrawn));
+ await checkWorld('signalBuffer');
  await open(7347,96,'phone-stop');
  assert.deepEqual(errors,[]);
 }finally{await browser.close();}

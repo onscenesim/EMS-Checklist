@@ -64,7 +64,7 @@ test('industrial frontages are varied and stay fixed on repeat visits',()=>{
     styles.add(d.style);paints.add(d.finish.join());
     assert.ok(d.front>0&&d.front<b.ll.length);
     const wall=(color,...args)=>assert.ok(color&&args.every(Number.isFinite));
-    drawFrontage(d,true,d.top,24,true,null,wall,wall,true,0);
+    drawFrontage(d,true,d.top,24,true,null,wall,true,0);
   }
   assert.ok(styles.size>=7);
   assert.ok(paints.size>=6);

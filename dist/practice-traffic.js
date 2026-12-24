@@ -50,13 +50,20 @@ function stopSign(ctx,x,y,r,all,beacon,lit){
     }
     ctx.closePath();ctx.fill();
   }
-  octagon(55,'#342643');octagon(52,'#fffce6');octagon(47,'#e02d23');
+  // Flat shaded enamel with a dark lip and a sunlit upper facet.
+  octagon(55,'#403144');octagon(52,'#fff5d4');octagon(47,'#d63625');
+  ctx.save();ctx.clip();
+  ctx.fillStyle='#f14a2b';ctx.beginPath();
+  ctx.moveTo(-48,-47);ctx.lineTo(48,-47);ctx.lineTo(-48,-7);ctx.fill();
+  ctx.fillStyle='#ad2730';ctx.beginPath();
+  ctx.moveTo(-48,48);ctx.lineTo(48,48);ctx.lineTo(48,15);ctx.fill();
+  ctx.restore();
   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.font='1000 31px system-ui';ctx.fillText('STOP',0,-1,81);
+  ctx.font='900 32px system-ui';ctx.fillText('STOP',0,-1,79);
   if(all){
-    ctx.fillStyle='#fff';ctx.fillRect(-41,52,82,24);
-    ctx.fillStyle='#bf2124';ctx.fillRect(-39,54,78,20);
-    ctx.fillStyle='#fff';ctx.font='900 16px system-ui';ctx.fillText('ALL WAY',0,64,72);
+    ctx.fillStyle='#ffefc3';ctx.fillRect(-43,52,86,28);
+    ctx.fillStyle='#b42528';ctx.fillRect(-41,54,82,24);
+    ctx.fillStyle='#fff';ctx.font='900 18px system-ui';ctx.fillText('ALL WAY',0,66,76);
   }
   if(beacon){
     ctx.fillStyle='#21233a';ctx.fillRect(-15,-82,30,32);
@@ -72,57 +79,59 @@ function signalHead(ctx,x,y,scale,state,kind){
   const panel=(w,h,color)=>{
     ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(-w/2,-h/2,w,h,3);ctx.fill();
   };
-  panel(25,height+3,'#33344a');panel(22,height,'#ffbd30');panel(18,height-4,'#191f2e');
+  panel(25,height+3,'#39364a');panel(22,height,'#ffbd30');
+  ctx.fillStyle='#fff1a2';ctx.fillRect(-10,-height/2+1,2,height-3);
+  ctx.fillStyle='#ae5828';ctx.fillRect(8,-height/2+1,3,height-2);
+  panel(17,height-4,'#353546');
   lenses.forEach((lens,i)=>{
     const v=16*(i-(lenses.length-1)/2);
-    ctx.fillStyle='#050d1c';ctx.fillRect(-8,v-7,16,6);
-    ctx.fillStyle=(lens===state?['#ff3836','#ffdd28','#43ff9a']:['#672533','#61432a','#194643'])[lens];
-    ctx.beginPath();ctx.arc(0,v,6,0,Math.PI*2);ctx.fill();
+    // Short visors sit over the inset lenses.
+    ctx.fillStyle='#181d30';ctx.fillRect(-8,v-6,16,12);
+    ctx.fillStyle='#15192a';ctx.fillRect(-9,v-8,18,4);
+    ctx.fillStyle='#59596b';ctx.fillRect(-9,v-8,18,1.5);
+    ctx.fillStyle=(lens===state?['#ff4227','#ffcc26','#29e694']:['#682a35','#5d432f','#1e4949'])[lens];
+    ctx.beginPath();ctx.arc(0,v+.5,5.8,0,Math.PI*2);ctx.fill();
     if(lens===state){
-      ctx.fillStyle='#fff9bf';ctx.beginPath();ctx.arc(-1.5,v-1.6,2.2,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#fff6af';ctx.fillRect(-3.5,v-3,4,3);
     }
   });
   ctx.restore();
 }
 
-export function drawControls(ctx,props,project,depth,f,w,sky){
-  const occupied=[];
+export function drawControl(ctx,{control,dir,at,w:half,stop},project,depth,f,w,sky,occupied){
   const seconds=Math.floor(performance.now()/1000);
   const line=(a,b,size,color)=>{
     ctx.strokeStyle=color;ctx.lineWidth=size;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
   };
-  for(const {control,dir,at,w:half,stop} of [...props].reverse()){
-    const post=at(half+1),d=depth(post);
-    if(d<2.5)continue;
-    const [x,base]=project(post);
-    const pole=Math.min(10,Math.max(2,f*.17/d));
-    if(stop){
-      if(x<w*.038||x>w*.962)continue;
-      const r=Math.max(10,Math.min(34,f*.74/d,w*.065));
-      const y=project(post,2.45)[1];
-      line([x,base],[x,y],pole,'#3f4250');
-      line([x,base],[x,y],pole*.42,'#d1d7dc');
-      stopSign(ctx,x,y,r,control.kind==='all',control.beacon,signalState(control,dir,seconds)>=0);
-      occupied.push({x,y,sw:r*2,sh:r*(control.beacon?3.3:2.5)});
-    }else{
-      const locations=control.kind==='blinker'?[0]:half>=5?[.8,half*.74]:[-.8,half*.56];
-      const centers=locations.map(t=>at(t)).filter(q=>depth(q)>3);
-      if(!centers.length)continue;
-      const level=q=>{
-        const y=Math.max(78,Math.min(sky-32,project(q,6.8)[1]));
-        return w<480?63+(y-63)*Math.max(0,Math.min(1,(d-24)/24)):y;
-      };
-      const top=[x,level(post)],end=[project(centers[0])[0]-pole,level(centers[0])];
-      if(Math.min(x,end[0])>w||Math.max(x,end[0])<0)continue;
-      line([x,base],top,pole,'#373f51');line([x,base],top,pole*.4,'#b4c1c7');
-      line(top,end,pole*.83,'#313b50');line(top,end,pole*.32,'#aebdcc');
-      for(const q of centers){
-        const scale=Math.max(.32,Math.min(1.22,f*.038/depth(q)));
-        const x=project(q)[0],y=level(q)+(control.kind==='blinker'?11:24)*scale;
-        signalHead(ctx,x,y,scale,signalState(control,dir,seconds),control.kind);
-        occupied.push({x,y,sw:26*scale,sh:56*scale});
-      }
+  const post=at(half+1),d=depth(post);
+  if(d<2.5)return;
+  const [x,base]=project(post);
+  const pole=Math.min(10,Math.max(2,f*.17/d));
+  if(stop){
+    if(x<w*.038||x>w*.962)return;
+    const r=Math.max(10,Math.min(34,f*.74/d,w*.065));
+    const y=project(post,2.45)[1];
+    line([x,base],[x,y],pole,'#3f4250');
+    line([x,base],[x,y],pole*.42,'#d1d7dc');
+    stopSign(ctx,x,y,r,control.kind==='all',control.beacon,signalState(control,dir,seconds)>=0);
+    occupied.push({x,y,sw:r*2,sh:r*(control.beacon?3.3:2.5)});
+  }else{
+    const locations=control.kind==='blinker'?[0]:half>=5?[.8,half*.74]:[-.8,half*.56];
+    const centers=locations.map(t=>at(t)).filter(q=>depth(q)>3);
+    if(!centers.length)return;
+    const level=q=>{
+      const y=Math.max(78,Math.min(sky-32,project(q,6.8)[1]));
+      return w<480?63+(y-63)*Math.max(0,Math.min(1,(d-24)/24)):y;
+    };
+    const top=[x,level(post)],end=[project(centers[0])[0]-pole,level(centers[0])];
+    if(Math.min(x,end[0])>w||Math.max(x,end[0])<0)return;
+    line([x,base],top,pole,'#373f51');line([x,base],top,pole*.4,'#b4c1c7');
+    line(top,end,pole*.83,'#313b50');line(top,end,pole*.32,'#aebdcc');
+    for(const q of centers){
+      const scale=Math.max(.32,Math.min(1.22,f*.038/depth(q)));
+      const x=project(q)[0],y=level(q)+(control.kind==='blinker'?11:24)*scale;
+      signalHead(ctx,x,y,scale,signalState(control,dir,seconds),control.kind);
+      occupied.push({x,y,sw:26*scale,sh:56*scale});
     }
   }
-  return occupied;
 }

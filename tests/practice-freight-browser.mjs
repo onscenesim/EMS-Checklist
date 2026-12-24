@@ -37,7 +37,7 @@ try{
  };
 
  await cab.waitFor();
- const samples={factory:52431758,workshop:52431952,mill:52431456,shop:80115876,office:52431820,depot:36951680};
+ const samples={factory:52431758,studio:52431843,workshop:52431952,mill:52431456,shop:80115876,office:52431820,depot:36951680};
  for(const [file,id] of Object.entries(samples)){
    const b=landmarkBuildings.find(b=>b.id===String(id)),[i,side]=sites[id];
    const a=b.ll[i-1],c=b.ll[i],mid=a.map((n,j)=>(n+c[j])/2);
@@ -45,6 +45,14 @@ try{
    const out=[mid[0]+Math.cos(yaw*Math.PI/180)*29/111000,mid[1]+Math.sin(yaw*Math.PI/180)*29/86000];
    const node=network.nodes.reduce((k,p,i)=>distance(p,out)<distance(network.nodes[k],out)?i:k,0);
    await open(node,bearing(network.nodes[node],mid),file);
+   if(file==='factory'||file==='studio'){
+     const angle=(yaw+90)*Math.PI/180;
+     const sideView=[out[0]+Math.cos(angle)*46/111000,out[1]+Math.sin(angle)*46/86000];
+     const corner=network.nodes.reduce((k,p,i)=>distance(p,sideView)<distance(network.nodes[k],sideView)?i:k,0);
+     await open(corner,bearing(network.nodes[corner],b.center),file+'-corner');
+     assert.ok(await page.evaluate(()=>['#314461','#66809a','#713a34','#bc6043'].some(c=>window.colors.has(c))),file+' has a roof');
+     continue;
+   }
    assert.ok(await page.evaluate(()=>window.colors.has('#777885')),file+' parking');
    assert.ok(await page.evaluate(()=>window.colors.has('#f5e3bd')),file+' walk');
  }

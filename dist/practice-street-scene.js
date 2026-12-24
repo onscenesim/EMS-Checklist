@@ -1,9 +1,10 @@
+import {pitchedRoof,roofProjection} from './practice-roofs.js';
 import {freightTrain,drawFreight} from './practice-freight.js';
 import {frontage,drawFrontage} from './practice-frontages.js';
 import {sites} from './practice-sites.js';
 import {parkedCar,drawCar} from './practice-cars.js';
 import {trafficControls} from './practice-controls.js';
-import {approachProps,drawControls,roadWidth as width} from './practice-traffic.js';
+import {approachProps,drawControl,roadWidth as width} from './practice-traffic.js';
 import {facadeHeight,facade,roadsideFixture} from './practice-facades.js';
 import {scenery as createScenery,roadsideTree} from './practice-scenery.js';
 import {practiceHydrants,hydrantColors} from './practice-hydrants.js';
@@ -71,9 +72,10 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
     const sign=b.name?landmarkSign(b):null;
     const palette=Math.abs(Math.round(p[0]+p[1]))%4;
     const design=frontage(b,p,ring,height);
+    const radius=design?Math.max(...ring.map(q=>segment(p,q).len)):0;
     const site=sites[b.id];
     insert({p,ring,campus,front:design?.front??b.front,height:design?.top??height,
-      design,site,sign,type,number,small:type==='house',palette});
+      design,radius,site,sign,type,number,small:type==='house',palette});
     if(type==='church')insert({p,fixture:'spire'});
     if(type==='canopy'){
       // The island rows follow the long axis of the mapped canopy.
@@ -363,16 +365,8 @@ export function createStreetScene(canvas,network,redraw){
         const u=mix(a,b,start),v=mix(a,b,end);
         polygon(color,[project(u,y1),project(v,y1),project(v,y2),project(u,y2)]);
       };
-      const triangle=(color,mid,radius,y1,y2)=>{
-        const start=Math.max(mid-radius,left),end=Math.min(mid+radius,right);
-        if(start>=end)return;
-        const at=t=>project(mix(a,b,t),y1+(y2-y1)*(1-Math.abs(t-mid)/radius));
-        const points=[project(mix(a,b,start),y1),project(mix(a,b,end),y1),at(end)];
-        if(mid>start&&mid<end)points.push(at(mid));
-        polygon(color,[...points,at(start)]);
-      };
       const detail=Math.min(da,db)<155&&Math.abs(project(mix(a,b,left))[0]-project(mix(a,b,right))[0])>5;
-      drawFrontage(o.design,front,o.height,r.len,sun,o.sign?.background,draw,triangle,detail,loadingWidth);
+      drawFrontage(o.design,front,o.height,r.len,sun,o.sign?.background,draw,detail,loadingWidth);
       return;
     }
     if(da<.6)a=mix(a,b,(.6-da)/(db-da));
@@ -387,8 +381,8 @@ export function createStreetScene(canvas,network,redraw){
         project(mix(a,b,mid-radius),y1),project(mix(a,b,mid+radius),y1),project(mix(a,b,mid),y2)]);
       const detail=Math.min(da,db)<142&&Math.abs(project(a)[0]-project(b)[0])>5;
       facade(o.type,top,r.len,sun,o.sign?.background,draw,triangle,detail);
-      if(o.type==='church'&&depth(o.p)>.6){
-        polygon(sun?'#465779':'#333855',[project(a,top),project(b,top),project(o.p,top+3.7)]);
+      if(o.type==='church'){
+        polygon(sun?'#465779':'#333855',roofProjection([[...a,top],[...b,top],[...o.p,top+3.7]],depth,project));
       }
       return;
     }
@@ -415,7 +409,9 @@ export function createStreetScene(canvas,network,redraw){
     const roof=worn?['#904539','#6b3a38']:o.palette===2?['#356bd2','#32398a']:['#ff4729','#be231f'];
     face(roof[1],a,b,top-.55,top);
     face('#ffedd4',a,b,top-.65,top-.55);
-    if(depth(o.p)>.6){
+    if(depth(o.p)<=.6){
+      polygon(roof[sun?0:1],roofProjection([[...a,top],[...b,top],[...o.p,top+2.5]],depth,project));
+    }else{
       const ridge=project(o.p,top+2.5);
       polygon(roof[sun?0:1],[project(a,top),project(b,top),ridge]);
       if(Math.min(da,db)<60&&r.len>3){
@@ -732,6 +728,13 @@ export function createStreetScene(canvas,network,redraw){
       if(landmarks&&o.sign&&!arrivedCampus&&(o.type!=='canopy'||o.sign.text==='Kroger Fuel')&&d>4&&segment(o.p,p).len<=250&&Math.abs(across(o.p))<d*cx/f){
         signs.push({...o,d,height:o.campus?Math.min(o.height,2.25+d*.15):o.height});
       }
+      if(o.design&&visible(o.p,o.radius)&&d-o.radius<270){
+        o.roof??=pitchedRoof(o.ring,o.design);
+        for(const panel of o.roof){
+          const z=depth(panel.p);
+          if(z<270&&panel.points.some(q=>depth(q)>.6))items.push({panel,d:z});
+        }
+      }
       for(let i=1;i<o.ring.length;i++){
         const a=o.ring[i-1],b=o.ring[i],da=depth(a),db=depth(b);
         if(Math.max(da,db)<.6||Math.min(da,db)>270)continue;
@@ -752,9 +755,19 @@ export function createStreetScene(canvas,network,redraw){
       if(o.hydrant&&(!hydrants||d>140))continue;
       if(d>2&&d<245&&visible(o.p,4))items.push({...o,d});
     }
+    const occupied=[];
+    if(!arrivedCampus)for(const prop of props)items.push({prop,d:depth(prop.at(0))});
     for(const o of items.sort((a,b)=>b.d-a.d)){
       ctx.globalAlpha=Math.max(0,Math.min(1,(280-o.d)/120));
       if(o.building)wall(o);
+      else if(o.panel){
+        const pts=roofProjection(o.panel.points,depth,project);
+        if(pts.length>=3){
+          polygon(o.panel.color,pts);
+          ctx.lineWidth=.9;ctx.strokeStyle=o.panel.color;ctx.stroke();
+        }
+      }
+      else if(o.prop)drawControl(ctx,o.prop,project,depth,f,w,sky,occupied);
       else if(o.freight)drawFreight(o,eye,project,depth,polygon,oval);
       else if(o.car)drawCar(o,eye,project,polygon,oval);
       else if(o.fixture)roadsideFixture(ctx,o.fixture,...project(o.p),f/o.d,o.accent);
@@ -767,7 +780,6 @@ export function createStreetScene(canvas,network,redraw){
     ctx.setTransform(ratio,0,0,ratio,0,0);
     ctx.imageSmoothingEnabled=false;
     ctx.drawImage(world,0,0,w,h);
-    const occupied=arrivedCampus?[]:drawControls(ctx,props,project,depth,f,w,sky);
     const used=names&&!arrivedCampus?streetSigns(blocked?posts.filter(post=>!beyondTrain(post)):posts,approach&&!look&&segment(p,apron.a).len<5,heading,junction,selectedEdge,blocked,occupied):[];
     used.push(...occupied);
     labels(signs,used);
