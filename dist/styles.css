@@ -900,3 +900,10 @@ main.stopwatch-screen{position:fixed;inset:0;z-index:30;width:100%;height:100vh;
 .driver-look[data-look="75"]{left:auto;right:4%}
 .driver-look[aria-pressed=true]{background:#fff;color:#13354c}
 .in-motion .driver-look,body:has(.is-driving-view) ems-eight-ball[floating]{display:none}
+.driver-exit{position:absolute;top:32%;left:9%;right:9%;display:flex;justify-content:space-between;pointer-events:none}
+.driver-exit[hidden],.in-motion .driver-exit,.looking .driver-exit{display:none}
+.driver-exit button{pointer-events:auto;min-height:41px;padding:7px 15px;font:inherit;font-size:14px;font-weight:800;border:2px solid white;box-shadow:0 3px 8px #13283842;border-radius:10px;background:#153750;color:white;cursor:pointer}
+.driver-exit button[aria-pressed=true]{background:#ffda44;border-color:#fff6c7;color:#493406}
+@media(max-width:520px){.driver-exit button{font-size:12px;padding:6px 10px}}
+#hydrant-note{background:#eef5fc;color:#294e6d;border-inline:1px solid #d9e1e7;padding:6px 12px;font-size:11px;line-height:1.45}
+.practice-hydrant svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 1px #17395755)}

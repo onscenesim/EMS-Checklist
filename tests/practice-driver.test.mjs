@@ -54,3 +54,26 @@ test('a right turn carries the camera through the intersection as the unit accel
  assert.deepEqual(frame.corner.origin,b);
  assert.equal(track.frame(track.duration).heading,90);
 });
+
+test('both station turns start outside the bay and travel forward before swinging onto the Pike',()=>{
+ const bay=[39.25,-84.47028],exit=[39.25,-84.47];
+ for(const dir of [1,-1]){
+  const end=[39.25+dir*.0002,-84.47];
+  const track=drivingTrack([exit,end],90,false,bay);
+  const start=track.frame(0);
+  assert.deepEqual(start.position,bay);
+  assert.equal(start.heading,90);
+  assert.equal(start.mph,0);
+  assert.deepEqual(start.path,[bay,exit,end]);
+  const approach=track.frame(2);
+  assert.ok(approach.position[1]>bay[1]&&approach.position[1]<exit[1]);
+  assert.equal(approach.heading,90);
+  const turn=track.frame(4.5);
+  assert.ok(turn.corner);
+  assert.equal(Math.sign(angle(90,turn.heading)),-dir);
+  const stop=track.frame(track.duration);
+  assert.ok(distance(stop.position,end)<.001);
+  assert.equal(stop.heading,dir>0?0:180);
+  assert.equal(stop.mph,0);
+ }
+});

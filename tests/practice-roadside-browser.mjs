@@ -1,0 +1,58 @@
+import {chromium} from '/Users/WorkSchool/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {createNetwork,newTrip} from '../dist/district-practice-engine.js';
+const network=createNetwork(JSON.parse(readFileSync(new URL('../dist/practice-network.json',import.meta.url))));
+const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1050}});
+ const errors=[];
+ page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+ page.setDefaultTimeout(6000);
+ const cab=page.locator('#practice-driver'),map=page.locator('#practice-map'),pins=page.locator('#practice-hydrants');
+ const preview=async(name,el=cab)=>{
+   if(process.env.PREVIEW_DIR)await el.screenshot({path:process.env.PREVIEW_DIR+'/'+name+'.png'});
+ };
+ const open=async(node,heading)=>{
+   const trip=newTrip(network,{destination:'lincoln-fd--main',rng:()=>.8});
+   trip.node=node;trip.heading=heading;trip.origin={...trip.origin,node,stationExit:false};
+   await page.evaluate(trip=>sessionStorage.setItem('woodlawn-district-practice-v2',JSON.stringify({trip,inCab:true})),trip);
+   await page.reload();
+   await cab.waitFor();
+   await page.waitForLoadState('networkidle');
+ };
+ await page.goto('http://127.0.0.1:4173/#learn-district');
+ await page.click('#practice-cab');
+ await page.click('#practice-start');
+ await page.waitForLoadState('networkidle');
+ await preview('bay');
+ await open(7509,96);await preview('woodlawn');
+ await open(10269,96);await preview('tracks');
+ await open(10270,96);await preview('past-tracks');
+ await open(7347,95);await preview('wayne');
+ await open(9973,92);await preview('matthews');
+ await open(12430,92);await preview('lincoln');
+ const canvas=cab.locator('canvas'),pixels=()=>canvas.evaluate(c=>c.toDataURL()),normal=await pixels();
+ await page.uncheck('#practice-names');
+ await preview('without-names');
+ assert.notEqual(normal,await pixels());
+ await page.check('#practice-names');
+ await pins.uncheck();
+ await preview('without-hydrants');
+ assert.notEqual(normal,await pixels());
+ await pins.check();
+ await page.click('#practice-overhead');
+ await preview('map',map);
+ assert.ok(await map.locator('.practice-hydrant').count()>10);
+ await pins.uncheck();
+ assert.equal(await map.locator('.practice-hydrant').count(),0);
+ await page.reload();await map.waitFor();
+ assert.equal(await pins.isChecked(),false);
+ await pins.check();
+ await page.click('#practice-cab');
+ await page.setViewportSize({width:375,height:812});
+ await preview('mobile');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.deepEqual(errors,[]);
+ console.log('Driver view street signs, hydrant toggle, map symbols, persistence and mobile checks passed');
+}finally{await browser.close();}

@@ -3,7 +3,7 @@ import {createStreetScene} from './practice-street-scene.js';
 
 // Follow the ordered polylines recorded by drive(), including reversed edges.
 // Distances here use the geometry, since the log rounds individual edges.
-export function drivingTrack(points, incoming, highway=false) {
+export function drivingTrack(points, incoming, highway=false, approach=null) {
   const line=[points[0]], at=[0];
   let length=0;
   for(const p of points.slice(1)){
@@ -19,19 +19,29 @@ export function drivingTrack(points, incoming, highway=false) {
     const i=at.findIndex(m=>m>=s), f=(s-at[i-1])/(at[i]-at[i-1]);
     return line[i].map((v,k)=>line[i-1][k]*(1-f)+v*f);
   }
+  // The apron belongs to the visual approach only. Keep the street log and
+  // routing decisions tied to the same node as the overhead map.
+  const runUp=approach?distance(approach,line[0]):0;
+  const total=length+runUp;
   const turn=length?angle(incoming,bearing(line[0],line[1])):0;
   // Ease through ordinary turns as the unit moves across the intersection.
   // Tight reversals need a pivot before starting down the opposite lane.
   const bend=Math.abs(turn)>10&&Math.abs(turn)<150?Math.min(12,length):0;
   const turnTime=bend?0:Math.abs(turn)/115;
-  const cruise=highway?28:13;
-  const ramp=Math.min(1.5,Math.sqrt(length/6));
-  const duration=Math.max(ramp*2,length/cruise+ramp,.1);
-  const speed=length/(duration-ramp);
+  const cruise=approach?8:highway?28:13;
+  const ramp=Math.min(1.5,Math.sqrt(total/6));
+  const duration=Math.max(ramp*2,total/cruise+ramp,.1);
+  const speed=total/(duration-ramp);
   function frame(seconds){
     const t=Math.max(0,Math.min(duration,seconds-turnTime));
     const remaining=duration-t;
-    const s=t<ramp?speed*t*t/(2*ramp):remaining<ramp?length-speed*remaining*remaining/(2*ramp):speed*(t-ramp/2);
+    const traveled=t<ramp?speed*t*t/(2*ramp):remaining<ramp?total-speed*remaining*remaining/(2*ramp):speed*(t-ramp/2);
+    const s=traveled-runUp;
+    const mph=Math.round(speed*2.237*Math.min(1,t/ramp,remaining/ramp)||0);
+    if(s<0){
+      const position=approach.map((v,i)=>v+(line[0][i]-v)*traveled/runUp);
+      return {position,heading:incoming,mph,remaining:total-traveled,path:[position,...line]};
+    }
     const position=location(s);
     let heading=incoming,corner;
     if(seconds<turnTime){
@@ -46,7 +56,7 @@ export function drivingTrack(points, incoming, highway=false) {
         heading=incoming+angle(incoming,heading)*k*k*(3-2*k);
       }
     }
-    return {position,corner,heading:(heading+360)%360,mph:Math.round(speed*2.237*Math.min(1,t/ramp,remaining/ramp)||0),
+    return {position,corner,heading:(heading+360)%360,mph,
       remaining:length-s,path:[position,...line.filter((_,i)=>at[i]>s)]};
   }
   return {frame,duration:duration+turnTime};
@@ -65,6 +75,7 @@ export function driverView(element,network) {
   let look=0;
   function glance(degrees){
     look=degrees===look?0:degrees;
+    element.classList.toggle('looking',!!look);
     for(const button of lookButtons){
       const selected=Number(button.dataset.look)===look;
       button.setAttribute('aria-pressed',String(selected));
@@ -113,7 +124,7 @@ export function driverView(element,network) {
     show(next){state=next;glance(0);},
     start(path,highway,done){
       if(look)glance(0);
-      ride={track:drivingTrack(path,state.heading,highway),done};
+      ride={track:drivingTrack(path,state.heading,highway,state.approach),done};
       elapsed=0;
       last=performance.now();
       element.classList.add('in-motion');

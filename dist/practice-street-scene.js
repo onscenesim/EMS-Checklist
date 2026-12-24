@@ -1,3 +1,6 @@
+import {practiceHydrants,hydrantColors} from './practice-hydrants.js';
+import {streetPosts,roadsidePosition,weatheredArea} from './practice-roadside.js';
+import {stationApron} from './practice-apron.js';
 import {landmarkBuildings} from './landmark-buildings.js';
 import {landmarkSign} from './practice-landmarks.js';
 
@@ -23,7 +26,7 @@ function nearRoad(p,r){
 }
 
 // Index once, so frames only visit geometry around the current vehicle.
-function streetIndex(network,redraw){
+function streetIndex(network,redraw,apron,inWeatheredArea){
   const cells=new Map(), key=(x,z)=>x*10000+z;
   const cell=v=>Math.floor(v/160);
   function insert(o){
@@ -44,7 +47,11 @@ function streetIndex(network,redraw){
     }
   }
   for(const edge of network.edges)road(edge);
+  for(const post of streetPosts(network,xy,width))insert(post);
+  for(const [lat,lon,color] of practiceHydrants)insert({p:xy([lat,lon]),hydrant:color});
   for(const ll of network.rails)road({ll},true);
+  const crossing=xy([39.2518212,-84.4674834]);
+  for(const side of [-1,1])insert({p:offset(crossing,side*8,side*5),crossbuck:true});
   for(const b of landmarkBuildings){
     insert({p:xy(b.center),ring:b.ll.map(xy),height:b.levels?b.levels*3.6:b.area>3000?10:6,sign:b.name?landmarkSign(b):null});
   }
@@ -64,14 +71,15 @@ function streetIndex(network,redraw){
   return p=>{
     if(last&&segment(last,p).len<40)return near;
     last=p;
-    const roads=[],buildings=[],decor=[];
+    const roads=[],buildings=[],decor=[],posts=[],pins=[];
     for(let i=cell(p[0])-3;i<=cell(p[0])+3;i++){
       for(let j=cell(p[1])-3;j<=cell(p[1])+3;j++){
         for(const o of cells.get(key(i,j))||[]){
-          if(segment(p,o.p).len<(o.ring?395:330))(o.ring?buildings:roads).push(o);
+          if(segment(p,o.p).len<(o.ring?395:330))(o.ring?buildings:o.names?posts:o.hydrant?pins:o.crossbuck?decor:roads).push(o);
         }
       }
     }
+    for(const o of [...roads,...buildings])o.worn??=inWeatheredArea(o.p);
     for(const r of roads){
       if(r.rail||r.len<10||r.w<3)continue;
       const seed=Math.abs(Math.round(19*r.p[0]+3*r.p[1]));
@@ -80,18 +88,22 @@ function streetIndex(network,redraw){
         const side=(seed+i)%2?1:-1,d=side*(r.w+(pole?1.7:4+seed%5));
         const pos=mix(r.a,r.b,(i+.5)/Math.ceil(r.len/28));
         const q=offset(pos,r.x*d,r.z*d);
-        if(!roads.some(e=>nearRoad(q,e)))decor.push({p:q,pole,side,h:pole?8:5+seed%5});
+        if(!nearRoad(q,apron)&&!roads.some(e=>nearRoad(q,e)))decor.push({p:q,pole,side,h:pole?8:5+seed%5});
       }
     }
-    near={roads,buildings,decor};
+    for(const pin of pins)decor.push({...pin,p:roadsidePosition(pin.p,roads)});
+    near={roads,buildings,decor,posts};
     return near;
   };
 }
 
 export function createStreetScene(canvas,network,redraw){
-  const nearby=streetIndex(network,redraw);
+  const {bay,exit}=stationApron(network);
+  const apron={...segment(xy(bay),xy(exit)),w:13};
+  const inWeatheredArea=weatheredArea(network,xy);
+  const nearby=streetIndex(network,redraw,apron,inWeatheredArea);
   const ctx=canvas.getContext('2d',{alpha:false});
-  let w,h,cx,sky,f,eye,dx,dz;
+  let w,h,cx,sky,f,eye,dx,dz,worn;
   const depth=p=>(p[0]-eye[0])*dx+(p[1]-eye[1])*dz;
   const across=p=>(p[0]-eye[0])*dz-(p[1]-eye[1])*dx;
   const project=(p,y=0,d=depth(p))=>[cx+f*across(p)/d,sky+f*(2.25-y)/d];
@@ -130,7 +142,7 @@ export function createStreetScene(canvas,network,redraw){
   function skyAndGround(heading){
     ctx.fillStyle=gradient(0,sky,'#559fdb','#98d2f1','#ffefd1');
     ctx.fillRect(0,0,w,sky+1);
-    ctx.fillStyle=gradient(sky,h,'#acbc88','#779b52','#598444');
+    ctx.fillStyle=worn?gradient(sky,h,'#b6b48d','#969458','#757348'):gradient(sky,h,'#acbc88','#779b52','#598444');
     ctx.fillRect(0,sky,w,h);
     // Distant tree line and clouds pan with the cab.
     const phase=heading/360*w*4;
@@ -151,20 +163,52 @@ export function createStreetScene(canvas,network,redraw){
       polygon(i?'#72967f':'#9fb7a6',[...pts,[w,sky+1]]);
     }
   }
+  function firehouseDrive(){
+    // Join the broad concrete pad to the edge of the Pike, leaving the road
+    // surface and its lane markings visible over the end of the driveway.
+    const start=-12,end=apron.len-3;
+    strip(apron,-11,13,'#96968c',start,end);
+    strip(apron,-10.7,12.7,gradient(sky,h,'#d8d7cd','#bbbcb6','#a1a6a3'),start,end);
+    for(let t=start+4;t<end;t+=4)strip(apron,-10.7,12.7,'#888e8b',t,t+.055);
+    for(let x=-9;x<13;x+=4)strip(apron,x,x+.055,'#929897',start,end);
+    for(const side of [-1,1]){
+      const x=1.45+side*3.25;
+      strip(apron,x-.075,x+.075,'#f6d36b',start,apron.len-11);
+      const curb=1+side*11.5;
+      strip(apron,curb-.16,curb+.16,'#b64139',start,end);
+    }
+  }
+  function repairs(r){
+    if(r.rail||r.len<4||depth(r.p)>100)return;
+    const seed=Math.abs(Math.round(37*r.p[0]+13*r.p[1]));
+    const at=(d,t)=>offset(r.a,r.x*d-r.z*t,r.z*d+r.x*t);
+    if(seed%4===0)return;
+    for(let t=2+seed%4;t<r.len;t+=14){
+      const side=(seed+Math.floor(t/14))%2?1:-1;
+      const x=side*r.w*(.24+(seed+t)%5*.1);
+      ground('#413f3d88',[at(x-.9,t-1.8),at(x+.8,t-1.6),at(x+.9,t+.2),at(x-.8,t+.4)]);
+      const crack=[[-.83,0],[-.42,.18],[-.28,.05],[.17,.52],[.48,.33],[.7,.56]];
+      ground('#34322ed6',[...crack.map(([d,z])=>at(d*r.w,t+z)),...crack.reverse().map(([d,z])=>at(d*r.w,t+z+.075))]);
+      strip(r,side*(r.w+.4),side*(r.w+1.4),'#948f7e',t,t+1.2);
+    }
+  }
   function pavement(roads,path,blocked){
     const paved=roads.filter(r=>!r.rail);
     for(const r of paved){
       const margin=r.w+(r.w<3?.45:1.55);
       strip(r,-margin,margin,'#ccc9bb',-.75,r.len+.75);
     }
-    const asphalt=gradient(sky,h,'#878e91','#525b64','#373e48');
-    for(const r of paved)strip(r,-r.w,r.w,asphalt,-.65,r.len+.65);
+    const asphalt=worn?gradient(sky,h,'#918e87','#6e6c67','#4b4946'):gradient(sky,h,'#878e91','#525b64','#373e48');
+    for(const r of paved)if(r.w<3)strip(r,-r.w,r.w,asphalt,-.65,r.len+.65);
+    if(segment(eye,apron.a).len<260)firehouseDrive();
+    for(const r of paved)if(r.w>=3)strip(r,-r.w,r.w,asphalt,-.65,r.len+.65);
     for(const r of roads){
       if(r.rail){
         strip(r,-1.15,1.15,'#514d47');
         for(const side of [-1,1])strip(r,side*.78-.07,side*.78+.07,'#dbe1df');
         continue;
       }
+      if(r.worn)repairs(r);
       if(r.w>=5){
         for(const side of [-1,1]){
           strip(r,(r.w-.28)*side,(r.w-.14)*side,'#eeebe0');
@@ -191,16 +235,25 @@ export function createStreetScene(canvas,network,redraw){
     }
   }
   function wall({a,b,building:o}){
-    const da=depth(a),db=depth(b);
+    const da=depth(a),db=depth(b),worn=o.worn;
     if(da<.6)a=mix(a,b,(.6-da)/(db-da));
     if(db<.6)b=mix(b,a,(.6-db)/(da-db));
     const top=o.height;
     const face=(color,l,r,low,high)=>polygon(color,[project(l,low),project(r,low),project(r,high),project(l,high)]);
     const r=segment(a,b),sun=r.x*r.z>0;
-    const siding=sun?['#d6c6ac','#c7d1d6','#d0a08c','#e2ddd1']:['#b2a596','#9caab3','#af7f6b','#c2c1b7'];
+    const siding=worn?['#b5aa96','#999f9f','#ad7963','#c4bdae']:sun?['#d6c6ac','#c7d1d6','#d0a08c','#e2ddd1']:['#b2a596','#9caab3','#af7f6b','#c2c1b7'];
     const wallColor=o.small?siding[o.palette]:(sun?'#d4c7b1':'#b3a899');
-    face(wallColor,a,b,0,top);
-    face('#71675e',a,b,0,.5);
+    face(worn&&!o.small?(sun?'#ae856f':'#906e5c'):wallColor,a,b,0,top);
+    if(worn&&Math.min(da,db)<80){
+      const seed=Math.abs(Math.round(o.p[0]+o.p[1]));
+      for(let y=.65;y<top-.55;y+=.35)face('#5745363d',a,b,y,y+.035);
+      for(let i=0;i<3;i++){
+        const k=((seed+i*17)%43)/50;
+        face('#5d483632',mix(a,b,k),mix(a,b,k+.06),top-.98-(i%2)*.6,top-.48);
+      }
+      if(seed%3===0)face('#7d7064',mix(a,b,.18),mix(a,b,.52),.3,1.5);
+    }
+    face(worn?'#66584a':'#71675e',a,b,0,.5);
     face(o.sign?.background||'#615e5e',a,b,top-.6,top);
     if(o.small&&depth(o.p)>.6){
       polygon(sun?'#695e59':'#554f50',[project(a,top),project(b,top),project(o.p,top+1.9)]);
@@ -210,7 +263,7 @@ export function createStreetScene(canvas,network,redraw){
     for(let i=0;i<count;i++){
       const left=mix(a,b,(i+.16)/count),right=mix(a,b,(i+.84)/count);
       const door=i===Math.floor(count/2);
-      face('#eeeadc',left,right,door?0:.8,3);
+      face(worn?'#c2b59e':'#eeeadc',left,right,door?0:.8,3);
       face('#47606b',mix(left,right,.06),mix(left,right,.94),door?0:1,2.84);
       face('#839eaa',mix(left,right,.06),mix(left,right,.94),2.25,2.82);
       if(door)face('#edebe0',mix(left,right,.47),mix(left,right,.53),0,3);
@@ -234,8 +287,70 @@ export function createStreetScene(canvas,network,redraw){
       oval('#7ba453',x-size*.45,top+size*.53,size*.49,size*.42);
     }
   }
-  function labels(signs){
-    const used=[];
+  function railSign({p,d},blocked){
+    const [x,y]=project(p),u=f/d;
+    ctx.save();ctx.translate(x,y);
+    ctx.fillStyle='#59656e';ctx.fillRect(-.09*u,-4*u,.18*u,4*u);
+    ctx.translate(0,-3.55*u);
+    for(const sign of [-1,1]){
+      ctx.save();ctx.rotate(sign*.62);
+      ctx.fillStyle='#313b42';ctx.fillRect(-1.35*u,-.2*u,2.7*u,.4*u);
+      ctx.fillStyle='#fff9e8';ctx.fillRect(-1.3*u,-.16*u,2.6*u,.32*u);
+      ctx.restore();
+      oval('#2c3338',sign*.3*u,1.1*u,.29*u,.29*u);
+      oval(blocked?'#ff3824':'#7b2425',sign*.3*u,1.1*u,.18*u,.18*u);
+    }
+    ctx.restore();
+  }
+  function hydrant({p,d,hydrant:color}){
+    const [x,y]=project(p);
+    const u=Math.min(3,Math.max(.67,f/d/15));
+    ctx.save();ctx.translate(x,y);ctx.scale(u,u);
+    oval('#29302355',2,0,9,1.7);
+    ctx.fillStyle=hydrantColors[color];ctx.strokeStyle='#fff7db';ctx.lineWidth=1.4;
+    ctx.beginPath();ctx.moveTo(-5,0);ctx.lineTo(-5,-2);ctx.lineTo(-3,-3);
+    ctx.lineTo(-3,-8);ctx.lineTo(-6,-8);ctx.lineTo(-6,-12);ctx.lineTo(-3,-12);
+    ctx.arc(0,-14,3.7,Math.PI,2*Math.PI);
+    ctx.lineTo(3,-12);ctx.lineTo(6,-12);ctx.lineTo(6,-8);ctx.lineTo(3,-8);
+    ctx.lineTo(3,-3);ctx.lineTo(5,-2);ctx.lineTo(5,0);ctx.closePath();ctx.stroke();ctx.fill();
+    ctx.fillStyle='#18283470';ctx.fillRect(1,-14,2,12);
+    ctx.fillStyle='#fff0bb';ctx.fillRect(-4,-14,8,1.3);
+    oval('#eee7d7',0,-9,1.8,1.8);oval('#566070',0,-9,1,1);
+    ctx.restore();
+  }
+  function streetSigns(posts,atBay){
+    const used=[],seen=new Set();
+    const candidates=posts.map(o=>({...o,d:depth(o.p)})).filter(o=>o.d>4&&o.d<105&&Math.abs(across(o.p))*f<o.d*w*.48);
+    candidates.sort((a,b)=>a.d-b.d);
+    for(const {names,p,junction,d} of candidates){
+      if(seen.has(junction)||atBay&&names.length>1)continue;
+      const [ax,ay]=project(p);
+      const size=Math.min(w<480?12:16,Math.max(10,9+130/d));
+      ctx.font='bold '+size+'px system-ui';
+      const widths=names.map(name=>Math.min(w*.43,ctx.measureText(name).width+18));
+      const sw=Math.max(...widths),sh=size+9;
+      const x=Math.min(w*.945-sw/2,Math.max(w*.055+sw/2,ax));
+      const top=Math.max(67,Math.min(sky-36,project(p,3.6)[1])-sh*names.length);
+      const height=names.length*sh;
+      if(used.some(b=>Math.abs(b.x-x)<(sw+b.sw)/2+8))continue;
+      seen.add(junction);
+      used.push({x,y:top+height/2,sw,sh:height});
+      const pole=Math.max(2,Math.min(6,115/d));
+      ctx.fillStyle='#4c5c61';ctx.fillRect(ax-pole/2,top+sh*.5,pole,ay-top-sh*.5);
+      ctx.fillStyle='#b7c4c5';ctx.fillRect(ax-pole/2,top+sh*.5,pole*.4,ay-top-sh*.5);
+      ctx.textBaseline='middle';ctx.textAlign='center';
+      names.forEach((name,i)=>{
+        const y=top+i*sh,bw=widths[i];
+        const center=Math.max(ax-bw/2+4,Math.min(ax+bw/2-4,x));
+        ctx.fillStyle=i?'#0f6547':'#055640';ctx.strokeStyle='#fafdf7';ctx.lineWidth=1.4;
+        ctx.beginPath();ctx.roundRect(center-bw/2,y,bw,sh-1,3);ctx.fill();ctx.stroke();
+        ctx.fillStyle='white';ctx.fillText(name,center,y+sh/2-1,bw-11);
+      });
+      if(used.length>=2)break;
+    }
+    return used;
+  }
+  function labels(signs,used){
     ctx.textBaseline='middle';ctx.textAlign='center';
     for(const {p,d,sign,height} of signs.sort((a,b)=>a.d-b.d)){
       const [ax,ay]=project(p,height);
@@ -245,7 +360,7 @@ export function createStreetScene(canvas,network,redraw){
       const gutter=w*.045+4;
       const x=Math.max(sw/2+gutter,Math.min(w-sw/2-gutter,ax));
       let y=Math.min(ay-sh/2-5,sky-45);
-      while(used.some(box=>Math.abs(box.x-x)<(sw+box.sw)/2+5&&Math.abs(box.y-y)<sh+6))y-=sh+7;
+      while(used.some(box=>Math.abs(box.x-x)<(sw+box.sw)/2+5&&Math.abs(box.y-y)<(sh+(box.sh||sh))/2+6))y-=sh+7;
       if(y<64)continue;
       used.push({x,y,sw});
       ctx.strokeStyle='#263d50';ctx.lineWidth=2;
@@ -257,7 +372,7 @@ export function createStreetScene(canvas,network,redraw){
       ctx.fillText(sign.text,x,y,sw-10);
     }
   }
-  return ({position,heading,corner,look,path,blocked,landmarks,names,crossing,sideRoads})=>{
+  return ({position,heading,corner,look,path,blocked,landmarks,names,hydrants,approach})=>{
     const ratio=Math.min(devicePixelRatio||1,2);
     w=canvas.clientWidth;h=canvas.clientHeight;
     if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
@@ -274,7 +389,8 @@ export function createStreetScene(canvas,network,redraw){
     }
     heading=(heading+look+360)%360;
     dx=Math.sin(heading*rad);dz=Math.cos(heading*rad);
-    const {roads,buildings,decor}=nearby(p);
+    const {roads,buildings,decor,posts}=nearby(p);
+    worn=inWeatheredArea(eye);
     const visible=(p,radius)=>depth(p)>-radius&&Math.abs(across(p))<depth(p)*cx/f+radius*2;
     skyAndGround(heading);
     pavement(roads.filter(r=>visible(r.p,r.len*.5+12)),path.map(xy),blocked);
@@ -294,24 +410,17 @@ export function createStreetScene(canvas,network,redraw){
     }
     for(const o of decor){
       const d=depth(o.p);
+      if(o.hydrant&&(!hydrants||d>140))continue;
       if(d>2&&d<245&&visible(o.p,4))items.push({...o,d});
     }
     for(const o of items.sort((a,b)=>b.d-a.d)){
       ctx.globalAlpha=Math.max(0,Math.min(1,(280-o.d)/120));
-      if(o.building)wall(o);else scenery(o);
+      if(o.building)wall(o);
+      else if(o.hydrant)hydrant(o);
+      else if(o.crossbuck)railSign(o,blocked);
+      else scenery(o);
     }
     ctx.globalAlpha=1;
-    if(names&&!look&&crossing&&path.length>1){
-      const end=xy(path.at(-1)),d=depth(end);
-      const q=offset(end,dz*6,-dx*6);
-      if(d>7&&d<95&&visible(q,0))signs.push({p:q,d,height:2.7,sign:{text:crossing,background:'#126748',ink:'#fff'}});
-    }
-    if(names&&look){
-      for(const road of sideRoads){
-        const q=offset(p,Math.sin(road.heading*rad)*22,Math.cos(road.heading*rad)*22);
-        if(depth(q)>5&&visible(q,0))signs.push({p:q,d:depth(q),height:1,sign:{text:road.name,background:'#126748',ink:'#fff'}});
-      }
-    }
-    labels(signs);
+    labels(signs,names?streetSigns(posts,approach&&!look&&segment(p,apron.a).len<5):[]);
   };
 }
