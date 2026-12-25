@@ -3,7 +3,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {createNetwork,drive,newTrip} from '../dist/district-practice-engine.js';
 import {practiceBuildingsData} from '../dist/practice-landmarks.js';
-import {pitchedRoof,roofProjection} from '../dist/practice-roofs.js';
+import {pitchedRoof,roofFacesEye,roofProjection} from '../dist/practice-roofs.js';
 import {villaSites} from '../dist/practice-villas.js';
 import {pikeStops} from '../dist/practice-streetscape-data.js';
 import {sidewalk,gateways} from '../dist/practice-streetscape.js';
@@ -74,6 +74,22 @@ test('street planting strips and sidewalks vary by district and road class',()=>
  assert.equal(slabs({name:'Springfield Pike'}).length,2);
  assert.ok(pikeStops.some(([lat,lon])=>lat===39.2587318&&lon===-84.46978));
  assert.deepEqual(gateways.map(g=>g[2]).sort(),['Lincoln Heights','Woodlawn','Wyoming']);
+});
+
+test('the far roof slope cannot cover the windows as the cab passes a row building',()=>{
+ const ring=[[0,0],[40,0],[40,12],[0,12],[0,0]];
+ for(const footprint of [ring,[...ring].reverse()]){
+  const panels=pitchedRoof(footprint,{style:'row',top:6.2,finish:['brick','gable','trim']});
+  const visible=(x,z,y=2.25)=>panels.filter(p=>p.normal[2]&&roofFacesEye(p,[x,z],y));
+  for(let x=-10;x<=50;x+=2){
+   assert.deepEqual(visible(x,-20).map(p=>p.p[1]),[3]);
+   assert.deepEqual(visible(x,32).map(p=>p.p[1]),[9]);
+   assert.equal(visible(x,6).length,0);
+   assert.equal(visible(x,6,13).length,2);
+  }
+  const gables=panels.filter(p=>p.color==='gable'&&roofFacesEye(p,[-8,6],2.25));
+  assert.deepEqual(gables.map(p=>p.p[0]),[0,0]);
+ }
 });
 
 test('pitched roof panels cover the footprint, even at valleys and near the camera',()=>{

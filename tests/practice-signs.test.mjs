@@ -9,6 +9,7 @@ import {landmarkBuildings} from '../dist/landmark-buildings.js';
 import {landmarkSign} from '../dist/practice-landmarks.js';
 import {stationDesign,lincolnFD} from '../dist/practice-civic.js';
 import {prepareLetters,roadsideBoards} from '../dist/practice-signs.js';
+import {addressMount,curbMailbox} from '../dist/practice-addresses.js';
 
 const data=JSON.parse(readFileSync(new URL('../dist/practice-network.json',import.meta.url)));
 const network=createNetwork(data);
@@ -53,6 +54,28 @@ test('named district buildings have lettering, with roadside signs clear of the 
     assert.ok([post.board.a,post.p,post.board.b].every(clear),b.name);
   }
   assert.ok(total>=30);
+});
+
+test('unnamed industrial buildings show only known numbers, without invented dock signs',()=>{
+  for(const number of [undefined,'876']){
+    const o={type:'industrial',front:1,height:7,number,ring:[[0,10],[12,10],[12,21],[0,21],[0,10]]};
+    prepareLetters(o);
+    addressMount(o);
+    assert.deepEqual((o.letters??[]).flat().filter(Boolean).map(s=>s.art.text),number?[number]:[]);
+  }
+});
+
+test('a house keeps its plaque even if neither side of the drive fits a mailbox',()=>{
+  const house={type:'house',number:'877',street:'Matthews Drive',front:1,ring:[[0,10],[12,10],[12,21],[0,21],[0,10]]};
+  const road={name:house.street,a:[-10,0],x:0,z:-1,len:40,w:3.7};
+  addressMount(house);
+  assert.equal(house.letters[0][0].art.text,house.number);
+  assert.equal(curbMailbox(house,[road],()=>false),undefined);
+  assert.equal(curbMailbox(house,[{...road,name:'Douglas Street'}],()=>true),undefined);
+  assert.equal(curbMailbox({...house,number:null},[road],()=>true),undefined);
+  const box=curbMailbox(house,[road],([x])=>x>6);
+  assert.equal(box.mailbox.text,house.number);
+  assert.ok(box.p[0]>6&&box.p[1]>road.w&&box.p[1]<house.ring[0][1]);
 });
 
 test('markings break at a junction but continue over a graph split',()=>{

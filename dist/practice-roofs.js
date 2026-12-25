@@ -33,16 +33,20 @@ export function pitchedRoof(ring,design){
   const half=width/(spans*2),rise=Math.min(factory?2:2.6,half*.46);
   const panels=[],light=nx+nz>0?1:-1;
   const shades=design.shades??(style==='nursing'?['#786353','#ae9175']:style==='villa'?['#adbccb','#edf1ef']:factory?['#314461','#66809a']:['#713a34','#bc6043']);
-  const add=(color,points)=>{
+  const winding=Math.sign(ring.slice(1).reduce((area,b,i)=>area+ring[i][0]*b[1]-b[0]*ring[i][1],0));
+  const add=(color,points,normal)=>{
     const p=points.reduce((sum,q)=>[sum[0]+q[0]/points.length,sum[1]+q[1]/points.length],[0,0]);
-    panels.push({p,points,color});
+    panels.push({p,points,color,normal});
   };
   for(let i=0;i<spans*2;i++){
     const left=min+i*half,right=left+half,up=i%2===0;
     const height=t=>top+rise*(up?(t-left)/half:(right-t)/half);
     const piece=clip(clip(base,q=>across(q)-left),q=>right-across(q));
     if(piece.length<3)continue;
-    add(shades[(up?1:-1)===light?0:1],piece.map(q=>[...q,height(across(q))]));
+    // The outward normal to y = height(across(p)) is independent
+    // of vertex order. Its last component is vertical in scene coordinates.
+    const slope=(up?1:-1)*rise/half;
+    add(shades[(up?1:-1)===light?0:1],piece.map(q=>[...q,height(across(q))]),[-nx*slope,-nz*slope,1]);
     // Close only the real perimeter. Clipping edges inside the building
     // are shared by adjacent panels and must never become extra gables.
     for(let j=1;j<ring.length;j++){
@@ -59,11 +63,22 @@ export function pitchedRoof(ring,design){
       const A=edge(l),B=edge(r);
       if(Math.max(A[2],B[2])<top+.01)continue;
       const lower=(q,h)=>[q[0],q[1],h];
-      add(factory?'#51859c':finish[1],[lower(A,top-.04),lower(B,top-.04),B,A]);
-      add(finish[2],[lower(A,A[2]-.2),lower(B,B[2]-.2),B,A]);
+      const outward=[winding*(b[1]-a[1]),winding*(a[0]-b[0]),0];
+      add(factory?'#51859c':finish[1],[lower(A,top-.04),lower(B,top-.04),B,A],outward);
+      add(finish[2],[lower(A,A[2]-.2),lower(B,B[2]-.2),B,A],outward);
     }
   }
   return panels;
+}
+
+// An opaque pitched roof never shows its underside. Midpoint depth
+// sorting alone lets the far slope paint across the near windows as the
+// camera passes the ridge. Test the eye against the actual plane first.
+// Standalone porch panels without a normal remain double-sided.
+export function roofFacesEye(panel,eye,relativeHeight){
+  if(!panel.normal)return true;
+  const [nx,nz,ny]=panel.normal,[x,z,y]=panel.points[0];
+  return nx*(eye[0]-x)+nz*(eye[1]-z)+ny*(relativeHeight-y)>0;
 }
 
 // Clip before projection so a nearby roof doesn't disappear when its

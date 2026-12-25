@@ -1,4 +1,4 @@
-// Signs are painted on the low-resolution world buffer, in metres. The
+// Signs use world coordinates in metres and native-resolution type. The
 // optional map-style labels are a separate pass on the windshield.
 import {roadWidth} from './practice-traffic.js';
 
@@ -71,62 +71,51 @@ function emblem(ctx,icon,x,y,s){
   ctx.restore();
 }
 
-function makeFace({text,sub,background,ink,icon}){
-  const canvas=document.createElement('canvas');
-  canvas.width=384;canvas.height=112;
-  const c=canvas.getContext('2d');
-  c.fillStyle='#202232';c.fillRect(0,0,384,112);
-  c.fillStyle='#fff3d9';c.fillRect(3,3,378,103);
-  c.fillStyle=background;c.fillRect(8,8,368,93);
-  const mid=icon?230:192,max=icon?272:346;
-  if(icon)emblem(c,icon,51,54,48);
-  c.fillStyle=ink;c.textAlign='center';c.textBaseline='middle';
-  c.font='900 '+(sub?57:79)+'px sans-serif';
-  c.fillText(text,mid,sub?40:56,max);
-  if(sub){
-    c.font='bold 25px sans-serif';
-    c.fillText(sub,mid,83,max);
-  }
-  return canvas;
-}
-
-// Map narrow vertical slices to the perspective trapezoid. Crop the source
-// as walls are clipped for depth sorting so lettering never repeats or flips.
+// Paint directly into the depth-sorted scene. The backing follows the
+// projected corners and the baseline follows the slant of the facade.
+// Use the full face for text layout, even when only a wall slice is visible.
 export function signPainter(ctx,depth,project){
-  const faces=new Map();
   return (art,a,b,base,top,lo=0,hi=1)=>{
     const da=depth(a),db=depth(b);
     if(Math.max(da,db)<.6||Math.min(da,db)>205)return;
-    if(da<.6)lo=Math.max(lo,(.6-da)/(db-da));
-    if(db<.6)hi=Math.min(hi,(da-.6)/(da-db));
+    const start=da<.6?(.6-da)/(db-da):0,end=db<.6?(da-.6)/(da-db):1;
+    lo=Math.max(lo,start);hi=Math.min(hi,end);
     if(hi<=lo)return;
     const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-    const left=project(at(lo),top),right=project(at(hi),top);
-    const width=Math.abs(right[0]-left[0]);
-    if(width<.4||Math.max(left[0],right[0])<0)return;
-    const reverse=left[0]>right[0];
-    const key=[art.text,art.sub,art.icon,art.background,art.ink].join('|');
-    if(!faces.has(key))faces.set(key,makeFace(art));
-    const face=faces.get(key);
-    // Limit the change in projected letter height across a slice to
-    // about one buffer pixel, even when passing a sign nearly edge-on.
-    const delta=Math.abs((project(at(lo),base)[1]-left[1])-(project(at(hi),base)[1]-right[1]));
-    const steps=Math.max(1,Math.min(96,Math.ceil(width),Math.ceil(delta)));
-    let t=reverse?hi:lo,prev=reverse?right:left;
+    const A=at(start),B=at(end);
+    const [x1,y1]=project(A,top),[x2,y2]=project(B,top);
+    const w=Math.abs(x2-x1);
+    if(w<.5||Math.max(x1,x2)<0||Math.min(x1,x2)>ctx.canvas.width)return;
+    const h1=project(A,base)[1]-y1,h2=project(B,base)[1]-y2;
+    const h=(h1+h2)/2,left=Math.min(x1,x2);
+    const plate=art.number;
     ctx.save();
-    ctx.imageSmoothingEnabled=true;
-    ctx.imageSmoothingQuality='medium';
-    for(let i=1;i<=steps;i++){
-      const u=reverse?hi-(hi-lo)*i/steps:lo+(hi-lo)*i/steps;
-      const next=project(at(u),top),span=next[0]-prev[0];
-      const sy=project(at((u+t)*.5),base)[1]-project(at((u+t)*.5),top)[1];
-      if(span>.001&&sy>0){
-        ctx.save();
-        ctx.transform(1,(next[1]-prev[1])/span,0,1,prev[0],prev[1]);
-        ctx.drawImage(face,(reverse?1-t:t)*384,0,Math.abs(u-t)*384,112,0,0,span+.33,sy);
-        ctx.restore();
-      }
-      prev=next;t=u;
+    if(lo>start||hi<end){
+      const u=project(at(lo))[0],v=project(at(hi))[0];
+      ctx.beginPath();ctx.rect(Math.min(u,v)-.25,0,Math.abs(v-u)+.5,ctx.canvas.height);ctx.clip();
+    }
+    ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);
+    ctx.lineTo(x2,y2+h2);ctx.lineTo(x1,y1+h1);ctx.closePath();
+    ctx.fillStyle=art.background;ctx.fill();ctx.clip();
+    if(h>5&&w>6){
+      ctx.lineWidth=Math.min(plate?2.5:4,h*.115);
+      ctx.strokeStyle=plate?'#e8dfc7':'#fff5dd';ctx.stroke();
+    }
+    // Never compress a whole word into a clipped end or an edge-on sliver.
+    if(start===0&&end===1&&h>=5&&w>=art.text.length*2.15){
+      const slope=(y2+h2*.5-y1-h1*.5)/(x2-x1);
+      ctx.transform(1,slope,0,1,left,x1<x2?y1+h1*.5:y2+h2*.5);
+      const sub=art.sub&&h>=25&&w>=art.sub.length*4.1&&w>h*1.45;
+      const icon=art.icon&&h>18&&w>art.text.length*7+h*.74;
+      const pad=icon?Math.min(w*.23,h*.88):0;
+      if(icon)emblem(ctx,art.icon,pad*.56,0,Math.min(pad*.52,h*.48));
+      ctx.fillStyle=art.ink;ctx.textAlign='center';ctx.textBaseline='middle';
+      const text=(label,height,y)=>{
+        ctx.font='900 '+Math.min(height,Math.min(h1,h2)*.93)+'px system-ui,sans-serif';
+        ctx.fillText(label,(w+pad)/2,y,(w-pad)*.9);
+      };
+      text(art.text,Math.min(h*(sub?.58:.87),w*2.2/art.text.length),sub?-h*.15:-h*.02);
+      if(sub)text(art.sub,h*.265,h*.291);
     }
     ctx.restore();
   };
@@ -142,9 +131,9 @@ export function wallLetters(o,i){
   if(len<3.6)return;
   if(!o.sign){
     // A purpose or entry plaque is preferable to an invented tenant.
-    if(i!==o.front)return;
+    if(i!==o.front||o.number)return;
     const text={workshop:'SERVICE',shop:'ENTRANCE',store:'ENTRANCE',office:'OFFICE',
-      industrial:'RECEIVING',school:'SCHOOL',church:'CHURCH'}[o.type];
+      school:'SCHOOL',church:'CHURCH'}[o.type];
     if(!text)return;
     const half=Math.min(.36,2.8/len),top=Math.min(6,o.height-.18);
     return [{art:{text,background:o.design?.finish?.[2]||'#374f65',ink:'#fff'},
@@ -164,7 +153,7 @@ export function wallLetters(o,i){
 }
 
 export function prepareLetters(o){
-  if(!o.sign&&(!o.front||!['workshop','shop','store','office','industrial','school','church'].includes(o.type)))return;
+  if(!o.sign&&(o.number||!o.front||!['workshop','shop','store','office','school','church'].includes(o.type)))return;
   // Long street-facing returns are useful when the actual entrance faces
   // an internal aisle or the footprint splits a long wall at a door.
   const edges=o.ring.slice(1).map(([x,z],k)=>({i:k+1,len:Math.hypot(x-o.ring[k][0],z-o.ring[k][1])}));
@@ -208,7 +197,7 @@ export function roadsideBoards(network,xy,clear){
     const {x:a,z:b,u,v,t,w}=best;
     const side=(x-a)*v-(z-b)*u<0?-1:1;
     const low=['church','school','apartments','civic'].includes(o.type);
-    const span=low?5.4:4.7;
+    const span=low?5.6:5.3;
     for(const shift of [7,-7,13,-13,0]){
       const at=r=>[a+u*(t+shift)+v*r*side,b+v*(t+shift)-u*r*side];
       const l=at(w+2.1),r=at(w+2.1+span),p=at(w+2.1+span/2);
@@ -219,7 +208,7 @@ export function roadsideBoards(network,xy,clear){
         return Math.hypot(x+(X-x)*t-p[0],z+(Z-z)*t-p[1])<span*.55;
       }))continue;
       placed.push(p);
-      return {p,board:{a:l,b:r,art:signArt(o.sign,o.type),low}};
+      return {p,board:{a:l,b:r,art:signArt(o.sign,o.type),low,number:o.number}};
     }
   };
 }

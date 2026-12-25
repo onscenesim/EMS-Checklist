@@ -1,3 +1,4 @@
+import {addressArt,addressMount,curbMailbox,drawMailbox} from './practice-addresses.js';
 import {roadPaint,setbackCorners} from './practice-pavement.js';
 import {prepareLetters,roadsideBoards,signPainter} from './practice-signs.js';
 import {elevation,viewGrade,sightlines,roadSurface} from './practice-terrain.js';
@@ -9,7 +10,7 @@ import {parkScenery} from './practice-parks.js';
 import {addWoodlawnCampus,campusParts,campusWall} from './practice-woodlawn-campus.js';
 import {streetscape,sidewalk,drawFurniture} from './practice-streetscape.js';
 import {villaSites,drawVilla,villasName} from './practice-villas.js';
-import {pitchedRoof,roofProjection} from './practice-roofs.js';
+import {pitchedRoof,roofFacesEye,roofProjection} from './practice-roofs.js';
 import {freightTrain,drawFreight} from './practice-freight.js';
 import {frontage,drawFrontage} from './practice-frontages.js';
 import {sites} from './practice-sites.js';
@@ -50,6 +51,7 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
   function insert(o){
     if(o.ring){
       prepareLetters(o);
+      addressMount(o);
       const board=makeBoard(o);
       if(board)insert(board);
     }
@@ -236,6 +238,13 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
       }
     }
     for(const pin of pins)decor.push({...pin,p:roadsidePosition(pin.p,roads)});
+    const verges=[...decor,...posts,...cars];
+    for(const o of buildings){
+      if(segment(p,o.p).len>175)continue;
+      const box=curbMailbox(o,roads,q=>clear(q)&&!lots.some(l=>onPaving(q,l))&&
+        !verges.some(v=>segment(q,v.p).len<(v.car?3:v.mailbox?6:1.45)));
+      if(box){decor.push(box);verges.push(box);}
+    }
     lots.sort((a,b)=>(a.layer||0)-(b.layer||0));
     near={roads,buildings,decor,posts,lots,controls,cars};
     return near;
@@ -261,6 +270,10 @@ export function createStreetScene(canvas,network,redraw){
   const screen=canvas.getContext('2d',{alpha:false});
   const world=document.createElement('canvas');
   const buffer=world.getContext('2d',{alpha:false});
+  // Keep the small stop signs and signal heads on the original pixel
+  // grid while layering them between buildings at their actual depth.
+  const signals=document.createElement('canvas');
+  const signalLayer=signals.getContext('2d');
   const landscape=createScenery();
   let ctx;
   let w,h,cx,sky,f,eye,dx,dz,worn,eyeHeight,eyeY,level,terrain,sample;
@@ -269,8 +282,8 @@ export function createStreetScene(canvas,network,redraw){
   const project=(p,y=0,d=depth(p))=>[
     cx+f*across(p)/d,sky+f*(eyeY-(level??sample(p[0],p[1]))-y)/d
   ];
-  const paintSign=signPainter(buffer,depth,project);
-  function roadsideSign({board:{a,b,art,low},p}){
+  const paintSign=signPainter(screen,depth,project);
+  function roadsideSign({board:{a,b,art,low,number},p},numbers){
     level=sample(...p);
     const base=low?.78:3.28,top=base+(low?1.96:1.83);
     const panel=(l,r,y,h,color)=>{
@@ -289,6 +302,10 @@ export function createStreetScene(canvas,network,redraw){
       panel(.08,.92,base-.12,base,'#272732');
     }
     paintSign(art,a,b,base,top);
+    if(numbers&&number){
+      const y=low?.04:base-1.23;
+      paintSign(addressArt(number),mix(a,b,.2),mix(a,b,.8),y,y+(low?.7:1.15));
+    }
   }
   function surfacePoint(p,d){
     const [x,y]=project(p,0,d);
@@ -761,60 +778,6 @@ export function createStreetScene(canvas,network,redraw){
     }
     return used;
   }
-  // Intersect a horizontal ray with each nearby wall at eye height. The
-  // closest surface owns that screen column, including on angled facades.
-  function numberPlates(items,used){
-    const cols=Math.ceil(w/4),owners=[],distances=new Float32Array(cols).fill(165);
-    const processed=new Set();
-    for(const {building,a,b} of items){
-      if(!building||building.type==='canopy'||processed.has(a))continue;
-      processed.add(a);
-      const da=depth(a),db=depth(b);
-      if(Math.min(da,db)>165)continue;
-      const l=da<.6?mix(a,b,(.6-da)/(db-da)):a;
-      const r=db<.6?mix(b,a,(.6-db)/(da-db)):b;
-      const xa=project(l)[0],xb=project(r)[0],za=1/depth(l),zb=1/depth(r);
-      const first=Math.max(0,Math.ceil(Math.min(xa,xb)/4)),end=Math.min(cols,Math.ceil(Math.max(xa,xb)/4));
-      for(let i=first;i<end;i++){
-        const d=1/(za+(zb-za)*(i*4-xa)/(xb-xa));
-        if(d>=distances[i])continue;
-        owners[i]=building;distances[i]=d;
-      }
-    }
-    const candidates=[];
-    for(let i=0;i<cols;){
-      const start=i,owner=owners[i];
-      while(i<cols&&owners[i]===owner)i++;
-      if(!owner?.number)continue;
-      const mid=Math.floor((start+i)/2),d=distances[mid];
-      if(d<3||d>(owner.sign?155:90))continue;
-      const size=Math.max(12,Math.min(w<500?15:20,11+175/d));
-      const sw=Math.ceil(size*.68*owner.number.length+13),sh=size+7;
-      if((i-start)*4<sw*.76)continue;
-      const x=mid*4;
-      let y=owner.sign?sky+f*(eyeY-owner.level-1.28)/d:
-        sky+f*(eyeY-owner.level-eyeHeight)/d-Math.min(f*.64/d,sh*.8);
-      const crest=terrain.ground(x,y,d);
-      if(y>crest+1){
-        if(!owner.sign||y-crest>f*1.6/d)continue;
-        y=crest-sh*.5;
-      }
-      if(x-sw/2<w*.06||x+sw/2>w*.94)continue;
-      candidates.push({x,y,d,sw,sh,size,owner});
-    }
-    const shown=new Set();
-    for(const box of candidates.sort((a,b)=>a.d-b.d)){
-      const {x,y,sw,sh,size,owner}=box;
-      if(shown.has(owner)||used.some(b=>Math.abs(b.x-x)<(sw+b.sw)/2+5&&Math.abs(b.y-y)<(sh+(b.sh||sh))/2+4))continue;
-      shown.add(owner);used.push(box);
-      ctx.fillStyle='#132740';ctx.strokeStyle='#fff2cf';ctx.lineWidth=1.6;
-      ctx.beginPath();ctx.roundRect(x-sw/2,y-sh/2,sw,sh,4);ctx.fill();ctx.stroke();
-      ctx.textBaseline='middle';ctx.textAlign='center';
-      ctx.fillStyle='#fff9e5';ctx.font='900 '+size+'px system-ui';
-      ctx.fillText(owner.number,x,y-.5,sw-7);
-      if(shown.size>=(w<500?3:6))break;
-    }
-  }
   function labels(signs,used){
     ctx.textBaseline='middle';ctx.textAlign='center';
     for(const {p,d,sign,height,campus,type} of signs.sort((a,b)=>a.d-b.d)){
@@ -979,6 +942,13 @@ export function createStreetScene(canvas,network,redraw){
       }
     }
     if(!poolView&&!fieldView)landscape.grain(ctx,w,h,terrain.profile,f,eye,dx,dz);
+    // Keep the textured terrain pixelated. Composite facades, lettering
+    // and nearer objects in the same order at display resolution.
+    ctx=screen;
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(world,0,0,w,h);
+    const showNumbers=numbers&&!arrivedCampus&&!poolView&&!fieldView&&!atBridge;
     const items=[],signs=[];
     for(const o of buildings){
       if(!visible(o.p,o.radius+1))continue;
@@ -998,6 +968,7 @@ export function createStreetScene(canvas,network,redraw){
       if((o.design||o.roof)&&d-o.radius<280){
         o.roof??=pitchedRoof(o.ring,o.design);
         for(const panel of o.roof){
+          if(!roofFacesEye(panel,eye,eyeY-o.level))continue;
           const z=depth(panel.p);
           if(panel.points.some(q=>depth(q)>.6))items.push({panel,level:o.level,d:z,fade:d-o.radius});
         }
@@ -1041,6 +1012,7 @@ export function createStreetScene(canvas,network,redraw){
         }
         continue;
       }
+      if(o.mailbox&&(!showNumbers||d>78))continue;
       if(o.hydrant&&(!hydrants||d>140))continue;
       if(d>2&&d<245&&visible(o.p,4))items.push({...o,d});
     }
@@ -1071,7 +1043,7 @@ export function createStreetScene(canvas,network,redraw){
       if(o.building){
         wall(o);
         for(const {l,r,art,base,top} of o.building.letters?.[o.index-1]??[]){
-          if(o.lo>=r||o.hi<=l)continue;
+          if((art.number&&!showNumbers)||o.lo>=r||o.hi<=l)continue;
           const a=mix(o.a,o.b,l),b=mix(o.a,o.b,r);
           paintSign(art,a,b,base,top,Math.max(0,(o.lo-l)/(r-l)),Math.min(1,(o.hi-l)/(r-l)));
           // Give the street blade another position if it would cover a
@@ -1084,7 +1056,11 @@ export function createStreetScene(canvas,network,redraw){
           }
         }
       }
-      else if(o.board)roadsideSign(o);
+      else if(o.board)roadsideSign(o,showNumbers);
+      else if(o.mailbox){
+        level=sample(...o.p);
+        drawMailbox(o,eye,project,polygon,paintSign,f);
+      }
       else if(o.panel){
         const pts=roofProjection(o.panel.points,depth,project);
         if(pts.length>=3){
@@ -1094,7 +1070,11 @@ export function createStreetScene(canvas,network,redraw){
       }
       else if(o.prop){
         const q=o.prop.at(o.prop.w+1);
-        drawControl(ctx,o.prop,project,depth,f,w,project(q,eyeHeight)[1],occupied);
+        if(signals.width!==cols||signals.height!==rows){signals.width=cols;signals.height=rows;}
+        signalLayer.setTransform(cols/w,0,0,rows/h,0,0);
+        signalLayer.clearRect(0,0,w,h);
+        drawControl(signalLayer,o.prop,project,depth,f,w,project(q,eyeHeight)[1],occupied);
+        ctx.drawImage(signals,0,0,w,h);
       }
       else if(o.freight)drawFreight(o,eye,project,depth,polygon,oval);
       else if(o.military)drawTruck(o,eye,project,polygon,oval);
@@ -1108,10 +1088,6 @@ export function createStreetScene(canvas,network,redraw){
     if(clipBand>=0)ctx.restore();
     level=undefined;
     ctx.globalAlpha=1;
-    ctx=screen;
-    ctx.setTransform(ratio,0,0,ratio,0,0);
-    ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(world,0,0,w,h);
     const ems=guide&&!arrivedCampus&&!look&&segment(p,xy(network.nodes[guideNode])).len<45;
     const used=names&&!arrivedCampus&&!arrival?streetSigns(blocked?posts.filter(post=>!beyondTrain(post)):posts,approach&&!look&&segment(p,apron.a).len<5,heading,junction,selectedEdge,blocked,[...occupied,...fascias],ems):[];
     used.push(...occupied);
@@ -1129,7 +1105,6 @@ export function createStreetScene(canvas,network,redraw){
       }
     }
     labels(signs,used);
-    if(numbers&&!arrivedCampus&&!poolView&&!fieldView&&!atBridge)numberPlates(items,used);
     if(blocked&&items.some(item=>item.crossbuck))return 650;
     return occupied.length>0&&props.some(({stop,control})=>control.beacon||!stop&&control.kind!=='emergency')?1000:0;
   };
