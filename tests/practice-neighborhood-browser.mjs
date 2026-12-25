@@ -17,13 +17,13 @@ try{
  });
  await page.goto('http://127.0.0.1:4173/#learn-district');
  await cab.waitFor();
- async function open(destination,name,node,heading){
+ async function open(destination,name,node,heading,cabLabels=true){
    const trip=newTrip(network,{destination,rng:()=>.85});
    trip.node=node??trip.target.node;
    trip.origin={...trip.origin,stationExit:false};
    trip.heading=heading??0;
    if(!node)assert.ok(completeArrival(network,trip));
-   await page.evaluate(t=>sessionStorage.setItem('woodlawn-district-practice-v2',JSON.stringify({trip:t,inCab:true})),trip);
+   await page.evaluate(state=>sessionStorage.setItem('woodlawn-district-practice-v2',JSON.stringify(state)),{trip,inCab:true,cabLabels});
    await page.reload();
    await cab.waitFor();
    await page.waitForLoadState('networkidle');
@@ -33,6 +33,10 @@ try{
    console.log(name,labels);
    return labels;
  }
+ const hall=await open('lincoln-municipal--main','municipal',undefined,undefined,false);
+ assert.equal(await page.isChecked('#practice-landmarks'),false);
+ for(const text of ['MUNICIPAL BUILDING','SHERIFF','HAMILTON COUNTY','1201'])assert.ok(hall.includes(text),text);
+ assert.ok(!hall.includes('Lincoln Heights FD'));
  for(const [id,name,label] of [['national-guard','guard','National Guard'],['recreation','rec','Woodlawn Rec'],['woodlawn-pool','pool','Woodlawn Municipal Pool']]){
    const labels=await open(id+'--main',name);
    assert.ok(labels.includes(label),label);

@@ -1,3 +1,4 @@
+import {sheriffSign} from './practice-signs.js';
 // The apparatus fronts sit inside the bay openings. Project the back wall,
 // cab and returns in the wall's own frame so the jambs hide them on approach.
 import {roofProjection} from './practice-roofs.js';
@@ -5,9 +6,42 @@ import {toLL} from './practice-woodlawn-campus.js';
 export const woodlawnFD='553432535',lincolnFD='553375104';
 export function stationDesign(id){
   if(id!==woodlawnFD&&id!==lincolnFD)return null;
-  return {style:'station',top:7.35,front:id===woodlawnFD?9:1,open:id===woodlawnFD};
+  return {style:'station',municipal:id===lincolnFD,top:7.35,front:id===woodlawnFD?9:1,open:id===woodlawnFD};
 }
-export function stationWall(design,r,front,draw,detail,ctx,depth,project,polygon){
+// North wall of the shared firehouse / village building.
+function villageHall(draw,detail){
+  draw('#914e3b',0,1,0,7.35);
+  draw('#67372d',0,1,0,.5);
+  if(detail){
+    for(let i=0;i<31;i++){
+      const y=.5+i*.21;
+      draw('#713b2f',0,1,y,y+.024);
+      for(let j=(i%2)*.013;j<1;j+=.082)draw('#a963493d',j,j+.024,y+.024,y+.206);
+    }
+  }
+  draw('#5c3731',0,1,6.55,7.15);
+  draw('#eedabc',0,1,6.94,7.16);
+  draw('#39363d',0,1,7.16,7.35);
+  for(const c of [.18,.515]){
+    const h=c===.18?2.38:3.04;
+    draw('#eddcba',c-.061,c+.061,0,h);
+    draw('#2d3641',c-.054,c+.054,0,h-.13);
+    for(const x of [c-.048,c+.004]){
+      draw('#507e91',x,x+.044,.24,h-.19);
+      draw('#94c7cc',x,x+.044,h*.63,h-.19);
+      draw('#efdcbf',x,x+.044,.96,1.04);
+    }
+    draw('#ecdbc4',c-.002,c+.002,0,h-.04);
+  }
+  for(const x of [.024,.312,.395,.593,.693,.786,.879]){
+    draw('#f4e4cd',x,x+.058,.91,2.65);
+    draw('#273741',x+.003,x+.055,1.06,2.55);
+    draw('#7796a2',x+.005,x+.053,1.79,2.49);
+    draw('#e8dac0',x+.027,x+.031,1,2.57);
+  }
+}
+export function stationWall(design,r,front,draw,detail,ctx,depth,project,polygon,index){
+  if(design.municipal&&index===11)return villageHall(draw,detail);
   const h=design.top;
   draw(front?'#b5a28a':'#998775',0,1,0,h);
   draw('#6d6058',0,1,0,.32);
@@ -112,6 +146,10 @@ export function civicGround(insert){
   bed([[-67,90],[-43,90],[-40,121],[-67,121]],'#e4d6be');
   bed([[1276,-1188],[1285,-1188],[1283,-1213],[1273,-1213]],'#d0c4ad');
   const plant=(p,seed)=>insert({p,seed,furniture:'shrub'});
+  bed([[1284,-1187],[1327,-1190],[1327,-1194],[1284,-1191]],'#e6d9c1');
+  for(const x of [1305,1319])bed([[x-2,-1177],[x+2,-1177],[x+2,-1192],[x-2,-1192]],'#e6d9c1');
+  for(const x of [1286,1288,1295,1297,1299,1301,1310,1312,1314,1323,1325])plant([x,-1186-(x-1286)*.07],x);
+  insert({p:[1292,-1184],board:{a:[1292,-1181.6],b:[1292,-1186.4],art:sheriffSign,low:true}});
   for(let j=0;j<7;j++)plant([-64+j*1.3,86],j*3);
   bed([[868,624],[894,729],[941,735],[919,663],[927,612],[904,597],[858,608]],'#939391');
   bed(outline(-48,-11,96,15),'#c9bdab');

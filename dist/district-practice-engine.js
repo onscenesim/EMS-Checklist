@@ -28,7 +28,17 @@ export function createNetwork(data){
   }
   return {node,segments,meters:traveled};
  }
- return {...data,choices,path,reachable,travel};
+ // The fire bays face Magee. Use the existing Steffen address node for
+ // municipal calls so the two approaches remain independently playable.
+ let targets=data.targets;
+ const hall=targets?.find(t=>t.kind==='address'&&t.address==='1201 Steffen Avenue');
+ if(hall&&!targets.some(t=>t.id==='lincoln-municipal--main')){
+  const sourceLL=[39.25-1190/111000,-84.47+1305/86000];
+  targets=[...targets,{...hall,id:'lincoln-municipal--main',number:34,kind:'landmark',
+   label:'Lincoln Heights Municipal Building / Sheriff',sourceLL,snapMeters:Math.round(distance(hall.ll,sourceLL)),
+   access:'Look for the brick entrance and sheriff sign on Steffen Avenue. The fire bays face Magee Avenue.'}];
+ }
+ return {...data,targets,choices,path,reachable,travel};
 }
 export function rollRailClosure(area,rng=Math.random){return area==='lincoln'&&rng()<.2;}
 export const defaultPracticeMode='address';

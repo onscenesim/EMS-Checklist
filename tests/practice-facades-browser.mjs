@@ -21,7 +21,7 @@ try{
  const open=async(node,heading,filename)=>{
    const trip=newTrip(network,{destination:'lincoln-fd--main',rng:()=>.8});
    trip.node=node;trip.heading=heading;trip.origin={...trip.origin,node,stationExit:false};
-   await page.evaluate(trip=>sessionStorage.setItem('woodlawn-district-practice-v2',JSON.stringify({trip,inCab:true})),trip);
+   await page.evaluate(trip=>sessionStorage.setItem('woodlawn-district-practice-v2',JSON.stringify({trip,inCab:true,cabLabels:true})),trip);
    await page.reload();
    await cab.waitFor();
    await page.waitForLoadState('networkidle');

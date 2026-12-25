@@ -60,7 +60,7 @@ export function scenery(){
       const span=Math.min(505,Math.round(w/(h*.455)*150));
       const start=Math.floor(heading/360*skybox.width);
       const left=Math.min(skybox.width-start,span),mid=w*left/span;
-      out.drawImage(skybox,start,0,left,skybox.height,0,0,mid,sky+1);
+      out.drawImage(skybox,start,0,left,skybox.height,0,0,mid+(left<span?2:0),sky+1);
       if(left<span)out.drawImage(skybox,0,0,span-left,skybox.height,mid,0,w-mid,sky+1);
       // A low band of trees follows the sampled skyline, even looking
       // downhill. Keep the same silhouette as the cab pans past north.

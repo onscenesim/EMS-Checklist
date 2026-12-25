@@ -1,3 +1,4 @@
+import {municipalName} from './practice-signs.js';
 import {glendaleWings,glendaleName} from './practice-civic.js';
 import {drawParkMap,parkLabels} from './practice-parks.js';
 import {poolName,basins,toLL} from './practice-woodlawn-campus.js';
@@ -10,6 +11,7 @@ export const campusHeight=b=>b.levels?b.levels*3.8:b.area>12000?26:b.area>4500?1
 
 // Background / lettering pairs chosen to stay legible on the pale practice map.
 const signs = {
+  [municipalName]:['#172b44','#ffda71'],
   [glendaleName]:['#214f84'],
   ...Object.fromEntries(parkLabels.map(b=>[b.name,['#215840']])),
   [poolName]:['#066479'],
@@ -36,6 +38,7 @@ const signs = {
   'Woodlawn Police Department': ['#234a79']
 };
 const captions = {
+  [municipalName]:'Lincoln Heights Municipal / Sheriff',
   'Bethel African Methodist Episcopal Church':'Bethel AME Church',
   'Friendship United Methodist Church':'Friendship UMC',
   'Woodlawn Fire Department':'Woodlawn FD · 96',
@@ -134,7 +137,8 @@ export function placeSigns(map,L,layer,position,raised,boxes){
     && buildingNameVisible(b,position,zoom));
   const villas={name:villasName,center:[39.243409,-84.460161],area:0};
   const pool={name:poolName,center:toLL([-199,19]),area:0};
-  for(const place of [villas,pool,...parkLabels])if(bounds.contains(place.center))buildings.push(place);
+  const municipal={name:municipalName,center:toLL([1305,-1190]),area:0};
+  for(const place of [municipal,villas,pool,...parkLabels])if(bounds.contains(place.center))buildings.push(place);
   const priority=b=>b.campus?3:b.station?2:signs[b.name]?1:0;
   buildings.sort((a,b)=>priority(b)-priority(a)||b.area-a.area);
   const ctx=document.createElement('canvas').getContext('2d');

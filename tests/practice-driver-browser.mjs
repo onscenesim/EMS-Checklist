@@ -116,11 +116,12 @@ try{
  await page.check('#practice-reveal');
  assert.equal(await page.locator('.driver-pin').isVisible(),true);
  await page.uncheck('#practice-reveal');
+ assert.equal(await page.isChecked('#practice-landmarks'),false);
  const signs=await frame();
- await page.uncheck('#practice-landmarks');
+ await page.check('#practice-landmarks');
  assert.ok(signs!==await frame());
  await page.evaluate(()=>{delete performance.now;});
- await page.check('#practice-landmarks');
+ await page.uncheck('#practice-landmarks');
  await page.uncheck('#practice-names');
  assert.doesNotMatch(await page.locator('.driver-info').innerText(),/Springfield/);
  await page.check('#practice-names');

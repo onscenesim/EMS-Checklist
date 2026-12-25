@@ -7,10 +7,10 @@ import {practiceRoadName,straightAhead,upcomingTurn,createNetwork,defaultPractic
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const storageKey='woodlawn-district-practice-v2';
 let saved={};try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'{}');}catch{}
-let trip=saved.trip||null,names=saved.names??true,numbers=saved.numbers??true,landmarks=saved.landmarks??names,hydrants=saved.hydrants??true,inCab=saved.inCab??true,raised=saved.raised??false,reveal=false,review=false,network,promise,map,cleanup,serial=0,selected=0;
+let trip=saved.trip||null,names=saved.names??true,numbers=saved.numbers??true,landmarks=saved.landmarks??names,cabLabels=saved.cabLabels??false,hydrants=saved.hydrants??true,inCab=saved.inCab??true,raised=saved.raised??false,reveal=false,review=false,network,promise,map,cleanup,serial=0,selected=0;
 const selectionKey='woodlawn-practice-street-rotation-v1';
 let selection={};try{const stored=JSON.parse(localStorage.getItem(selectionKey)||'{}');if(stored&&typeof stored==='object')selection=stored;}catch{}
-const save=()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({trip,names,numbers,landmarks,hydrants,raised,inCab}));}catch{}try{localStorage.setItem(selectionKey,JSON.stringify(selection));}catch{}};
+const save=()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({trip,names,numbers,landmarks,cabLabels,hydrants,raised,inCab}));}catch{}try{localStorage.setItem(selectionKey,JSON.stringify(selection));}catch{}};
 const miles=n=>(n/1609.344).toFixed(2)+' mi';
 const stepDistance=n=>n<160?Math.max(10,Math.round(n*3.28084/10)*10)+' ft':miles(n);
 const direction=h=>['N','NE','E','SE','S','SW','W','NW'][Math.round(h/45)%8];
@@ -26,7 +26,7 @@ export async function mountDistrictPractice(){
  <div class="practice-layout"><div class="practice-main"><section class="practice-dispatch" aria-label="Assignment"></section><div class="practice-views" role="group" aria-label="Practice view">
  <button id="practice-overhead" type="button">Map</button>
  <button id="practice-cab" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M2 10h8m4 0h8M12 14v8"/></svg>Driver view</button>
- </div><div class="practice-map-tools"><label><input type="checkbox" id="practice-names" ${names?'checked':''}> Street names</label><label><input type="checkbox" id="practice-landmarks" ${landmarks?'checked':''}> Landmarks</label><label id="practice-number-control" hidden><input type="checkbox" id="practice-numbers" ${numbers?'checked':''}> Building numbers</label><label><input type="checkbox" id="practice-hydrants"  aria-describedby="hydrant-note" ${hydrants?'checked':''}> Hydrants</label><label title="Schematic heights, visible when zoomed in"><input type="checkbox" id="practice-3d" ${raised?'checked':''}> 3D buildings</label><label><input type="checkbox" id="practice-reveal"> Always show pin</label><button class="button small" id="practice-center">Center on unit</button></div><div id="hydrant-note">Approximate hydrants from Active911 screenshots · Training only · No live updates</div><div class="practice-map-wrap"><div id="practice-map" tabindex="0" role="region" aria-label="Driving practice map. Left and right cycle available directions, including Continue. Up drives. Down selects a legal U-turn. Up confirms the move."></div><div class="map-compass"><b>N</b><span>W <i>↑</i> E</span><b>S</b></div><span class="practice-map-badge">PRACTICE · NO LIVE TRAFFIC</span>
+ </div><div class="practice-map-tools"><label><input type="checkbox" id="practice-names" ${names?'checked':''}> Street names</label><label><input type="checkbox" id="practice-landmarks" ${landmarks?'checked':''}> <span id="practice-label-caption">Landmarks</span></label><label id="practice-number-control" hidden><input type="checkbox" id="practice-numbers" ${numbers?'checked':''}> Building numbers</label><label><input type="checkbox" id="practice-hydrants"  aria-describedby="hydrant-note" ${hydrants?'checked':''}> Hydrants</label><label title="Schematic heights, visible when zoomed in"><input type="checkbox" id="practice-3d" ${raised?'checked':''}> 3D buildings</label><label><input type="checkbox" id="practice-reveal"> Always show pin</label><button class="button small" id="practice-center">Center on unit</button></div><div id="hydrant-note">Approximate hydrants from Active911 screenshots · Training only · No live updates</div><div class="practice-map-wrap"><div id="practice-map" tabindex="0" role="region" aria-label="Driving practice map. Left and right cycle available directions, including Continue. Up drives. Down selects a legal U-turn. Up confirms the move."></div><div class="map-compass"><b>N</b><span>W <i>↑</i> E</span><b>S</b></div><span class="practice-map-badge">PRACTICE · NO LIVE TRAFFIC</span>
  <div id="practice-driver" tabindex="0" role="region" aria-label="First-person driving practice. Hold Up to continue straight. Left and right queue a turn. Tap Up to drive, brake or resume. Down selects a U-turn." hidden>
   <canvas aria-hidden="true"></canvas>
   <div class="driver-glass" aria-hidden="true">
@@ -193,6 +193,8 @@ export async function mountDistrictPractice(){
   $('#practice-map').inert=visible;
   cab.hidden=!visible;
   $('#practice-number-control').hidden=!visible;
+  $('#practice-landmarks').checked=visible?cabLabels:landmarks;
+  $('#practice-label-caption').textContent=visible?'Floating labels':'Landmarks';
   $('#practice-overhead').setAttribute('aria-pressed',String(!visible));
   $('#practice-cab').setAttribute('aria-pressed',String(visible));
   $('#practice-cab').disabled=review;
@@ -220,7 +222,7 @@ export async function mountDistrictPractice(){
   driver.show({
    heading:facing,position:atBay?apron.bay:network.nodes[trip.node],blocked:trip?.blocked,
    approach:atBay?apron.bay:null,path:atBay&&chosen?[apron.bay,...turnLine]:turnLine,
-   landmarks,names,numbers,target:trip&&showTarget()?network.nodes[trip.target.node]:null,
+   landmarks:cabLabels,names,numbers,target:trip&&showTarget()?network.nodes[trip.target.node]:null,
    hydrants,arrival,atBridge,road:chosen?.name,junction:trip?.node,selectedEdge:chosen?.edge,arrivedCampus:!!arrivedCampus,hospital:trip?.target.bay?trip.target:null,
    instruction:!trip?'Station 96 · Start a new practice':trip.status==='arrived'?(arrivedCampus?'Ambulance bay · '+trip.target.label:'Destination reached'):
     atBridge&&!chosen?'Footbridge · ↓ Select a U-turn':chosen?choiceLabel(chosen)+' · '+(names?chosen.name:direction(chosen.heading)):'↓ Select a U-turn'
@@ -351,7 +353,11 @@ export async function mountDistrictPractice(){
  }
  $('#practice-numbers').onchange=e=>{numbers=e.target.checked;drawView();save();};
  $('#practice-hydrants').onchange=e=>{hydrants=e.target.checked;drawLabels();drawView();save();};
- $('#practice-landmarks').onchange=e=>{landmarks=e.target.checked;updateBuildings();drawView();};
+ $('#practice-landmarks').onchange=e=>{
+  if(inCab&&!review)cabLabels=e.target.checked;
+  else landmarks=e.target.checked;
+  updateBuildings();drawView();save();
+ };
  $('#practice-3d').onchange=e=>{raised=e.target.checked;updateBuildings();};
  $('#practice-names').onchange=e=>{names=e.target.checked;draw();};$('#practice-reveal').onchange=e=>{reveal=e.target.checked;drawTrip();drawLabels();drawView();};
  $('#practice-center').onclick=()=>{if(trip)instance.setView(network.nodes[trip.node],16);};
