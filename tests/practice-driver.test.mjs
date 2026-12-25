@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {drivingTrack} from '../dist/practice-driver.js';
+import {drivingTrack,signTarget} from '../dist/practice-driver.js';
 import {angle, distance} from '../dist/district-practice-engine.js';
 
 const a=[39.25,-84.47],b=[39.251,-84.47],c=[39.251,-84.469];
@@ -76,4 +76,14 @@ test('both station turns start outside the bay and travel forward before swingin
   assert.equal(stop.heading,dir>0?0:180);
   assert.equal(stop.mph,0);
  }
+});
+
+test('a rolling cab highlights the edge at the upcoming junction and drops stale turns',()=>{
+  const state={junction:4,selectedEdge:31,hospital:{id:'jewish'}};
+  assert.deepEqual(signTarget(state,null),{junction:4,selectedEdge:31});
+  const plan={node:8,next:{edge:32}};
+  assert.deepEqual(signTarget(state,plan),{junction:8,selectedEdge:32});
+  plan.turn={node:12,choice:{edge:40}};
+  assert.deepEqual(signTarget(state,plan),{junction:12,selectedEdge:40});
+  assert.deepEqual(signTarget(state,{node:8}),{junction:8,selectedEdge:undefined});
 });

@@ -79,27 +79,46 @@ export function scenery(){
       ridge.forEach((y,i)=>out.lineTo(i*w/(ridge.length-1),y-1));
       out.lineTo(w,h);out.fill();
     },
-    grain(out,w,h,sky,f,eye,dx,dz){
-      const cols=out.canvas.width,rows=Math.ceil(out.canvas.height*.32);
+    grain(out,w,h,profile,f,eye,dx,dz){
+      // Trace the nearest visible ground along each sampled ray, then
+      // interpolate reciprocal depth across a scanline. This keeps the
+      // asphalt grain attached to slopes through turns and over crests.
+      const cols=out.canvas.width,rows=out.canvas.height;
       if(!ctx||ctx.canvas.width!==cols||ctx.canvas.height!==rows){
         ctx=surface(cols,rows);
         texture=ctx.createImageData(cols,rows);
       }
-      const data=texture.data;
-      for(let j=0;j<rows;j++){
-        const z=2.25*f/((j+.5)*h*.32/rows);
-        const step=z*w/(cols*f),fade=Math.min(1,48/z);
-        let x=eye[0]+dx*z-dz*step*cols/2,y=eye[1]+dz*z+dx*step*cols/2;
-        for(let i=0;i<cols;i++,x+=dz*step,y-=dx*step){
+      const data=texture.data,steps=profile[0].row.length-1;
+      const depth=new Float32Array(steps+1),index=new Uint8Array(steps+1).fill(1);
+      data.fill(0);
+      for(let j=rows-1;j>=0;j--){
+        const sy=(j+.5)*h/rows;
+        let visible=false;
+        for(let k=0;k<=steps;k++){
+          while(index[k]<profile.length&&profile[index[k]].row[k]>sy)index[k]++;
+          if(index[k]===profile.length){depth[k]=0;continue;}
+          const a=profile[index[k]-1],b=profile[index[k]];
+          const t=(a.row[k]-sy)/Math.max(.001,a.row[k]-b.row[k]);
+          depth[k]=(1-t)/a.depth+t/b.depth;
+          visible=true;
+        }
+        if(!visible)break;
+        for(let i=0;i<cols;i++){
+          const u=(i+.5)*steps/cols,k=Math.floor(u);
+          const inv=depth[k]+(depth[k+1]-depth[k])*(u-k);
+          if(inv<=.01)continue;
+          const z=1/inv,side=((i+.5)/cols-.5)*w*z/f;
+          const x=eye[0]+dx*z+dz*side,y=eye[1]+dz*z-dx*side;
           const fine=grain[(Math.floor(x*10)&63)+(Math.floor(y*10)&63)*64];
           const coarse=grain[(Math.floor(x*2)&63)+(Math.floor(y*2)&63)*64];
-          const n=(fine*34+coarse*18)*fade,offset=(j*cols+i)*4;
+          const fade=Math.min(1,(100-z)/65);
+          const n=(fine*29+coarse*17)*fade,offset=(j*cols+i)*4;
           data[offset]=data[offset+1]=data[offset+2]=n<0?14:255;
           data[offset+3]=Math.abs(n);
         }
       }
       ctx.putImageData(texture,0,0);
-      out.drawImage(ctx.canvas,0,sky,w,h*.32);
+      out.drawImage(ctx.canvas,0,0,w,h);
     }
   };
 }

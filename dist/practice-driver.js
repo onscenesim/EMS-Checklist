@@ -70,6 +70,13 @@ export function drivingTrack(points, incoming, highway=false, approach=null) {
   return {frame,duration:duration+turnTime,atDistance,total,turnTime,cruise,bend};
 }
 
+// While moving, the last committed node is behind the driver. Keep the
+// queued turn and its highlighted edge together, even on a hospital run.
+export function signTarget(state,plan){
+  if(!plan)return {junction:state.junction,selectedEdge:state.selectedEdge};
+  return {junction:plan.turn?.node??plan.node,selectedEdge:plan.turn?.choice.edge??plan.next?.edge};
+}
+
 export function driverView(element,network) {
   const canvas=element.querySelector('canvas');
   const scene=createStreetScene(canvas,network,paint);
@@ -124,8 +131,10 @@ export function driverView(element,network) {
       pin.querySelector('i').style.transform='rotate('+angle(heading+look,bearing(position,state.target))+'deg)';
       pin.querySelector('span').textContent=d<2?'Arrived':d>1609?(d/1609).toFixed(1)+' mi':Math.round(d*3.28)+' ft';
     }
-    const period=scene({...state,position,heading,path,look,corner:frame.corner,
-      junction:state.hospital&&ride&&plan?.node!=null?plan.node:plan?.turn?.node??state.junction,selectedEdge:plan?.turn?.choice.edge??state.selectedEdge});
+    const preview=plan?.turn&&plan.node===plan.turn.node?
+      [...path,...network.path(plan.turn.choice).slice(1)]:path;
+    const period=scene({...state,position,heading,path:preview,look,corner:frame.corner,
+      ...signTarget(state,plan),guideNode:plan?.node??state.junction});
     if(period&&!ride)signalTimer=setTimeout(paint,period+10-performance.now()%period);
   }
   function tick(now){

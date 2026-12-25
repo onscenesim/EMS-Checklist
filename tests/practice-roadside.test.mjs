@@ -1,8 +1,11 @@
+import {streetDetails} from '../dist/practice-neighborhoods.js';
+import {roadWidth} from '../dist/practice-traffic.js';
+import {stationApron} from '../dist/practice-apron.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {practiceHydrants,hydrantColors} from '../dist/practice-hydrants.js';
-import {streetPosts,signDirections,weatheredArea,roadsidePosition} from '../dist/practice-roadside.js';
+import {roadClearance,signInView,streetPosts,signDirections,weatheredArea,roadsidePosition} from '../dist/practice-roadside.js';
 import {distance,createNetwork} from '../dist/district-practice-engine.js';
 
 const data=JSON.parse(readFileSync(new URL('../dist/practice-network.json',import.meta.url)));
@@ -70,4 +73,43 @@ test('street signs respect one-way traffic, closures and the compass wraparound'
  assert.equal(rows[0].name,'North');
  assert.equal(rows[0].left.rotation,0);
  assert.equal(signDirections(network.choices(0,false),names,359,2).length,2);
+});
+
+test('utility poles and signposts clear bends and intersecting lanes throughout the network',()=>{
+ const {bay,exit}=stationApron(data);
+ const clear=roadClearance(data,xy,roadWidth,{a:xy(bay),b:xy(exit),w:13});
+ const posts=streetPosts(data,xy,roadWidth,clear),poles=[];
+ streetDetails(o=>{if(o.furniture==='utility')poles.push(o);},data,xy,clear);
+ assert.ok(posts.length>4000&&poles.length>130);
+ for(const id of [7505,7347,9973,12378,12624])assert.ok(posts.some(o=>o.junction===id));
+ // Independently measure distance to each original centerline. Bucket
+ // objects, not roads, so this check does not share the placement index.
+ const objects=new Map();
+ for(const {p} of [...posts,...poles]){
+   const key=Math.floor(p[0]/50);
+   if(!objects.has(key))objects.set(key,[]);
+   objects.get(key).push(p);
+ }
+ for(const e of data.edges){
+   if(e.parkingSpur)continue;
+   const points=e.ll.map(xy),margin=roadWidth(e)+1;
+   for(let i=1;i<points.length;i++){
+     const [x,z]=points[i-1],[u,v]=points[i],dx=u-x,dz=v-z;
+     for(let k=Math.floor((Math.min(x,u)-margin)/50);k<=Math.floor((Math.max(x,u)+margin)/50);k++){
+       for(const [a,b] of objects.get(k)||[]){
+         if(b<Math.min(z,v)-margin||b>Math.max(z,v)+margin)continue;
+         const t=Math.max(0,Math.min(1,((a-x)*dx+(b-z)*dz)/(dx*dx+dz*dz||1)));
+         assert.ok(Math.hypot(x+t*dx-a,z+t*dz-b)>=margin,e.name+' at '+a+','+b);
+       }
+     }
+   }
+ }
+});
+
+test('signs around a corner stay hidden until the cab faces the approach',()=>{
+ assert.equal(signInView(true,10,88,-3350,798),false);
+ assert.equal(signInView(true,88,2,410,798),true);
+ assert.equal(signInView(false,44,24,650,798),false);
+ assert.equal(signInView(false,-2,1,400,798),false);
+ assert.equal(signInView(true,4,10,900,798),true);
 });

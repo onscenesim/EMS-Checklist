@@ -17,7 +17,7 @@ import {approachProps,drawControl,roadWidth as width} from './practice-traffic.j
 import {facadeHeight,facade,roadsideFixture} from './practice-facades.js';
 import {scenery as createScenery,roadsideTree} from './practice-scenery.js';
 import {practiceHydrants,hydrantColors} from './practice-hydrants.js';
-import {streetPosts,signDirections,roadsidePosition,weatheredArea} from './practice-roadside.js';
+import {roadClearance,streetPosts,signInView,signDirections,roadsidePosition,weatheredArea} from './practice-roadside.js';
 import {stationApron} from './practice-apron.js';
 import {practiceBuildingsData,campusHeight,landmarkSign} from './practice-landmarks.js';
 
@@ -66,7 +66,8 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
   parkScenery(insert);
   civicGround(insert);
   for(const control of trafficControls)insert({...control,p:xy(control.ll)});
-  for(const post of streetPosts(network,xy,width))insert(post);
+  const clear=roadClearance(network,xy,width,apron);
+  for(const post of streetPosts(network,xy,width,clear))insert(post);
   for(const [lat,lon,color] of practiceHydrants)insert({p:xy([lat,lon]),hydrant:color});
   for(const ll of network.rails)road({ll},true);
   // Illustrative surface lot between the long storefront and Springfield
@@ -75,7 +76,7 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
   insert({p:mix(plaza.a,plaza.b,.5),lot:[plaza.a,plaza.b,offset(plaza.b,88,3),offset(plaza.a,88,3)],plaza});
   for(const t of [.2,.52,.82]){
     const p=mix(plaza.a,plaza.b,t);
-    insert({p:offset(p,51,2),pole:true,side:1,h:9,seed:1});
+    if(clear(offset(p,51,2)))insert({p:offset(p,51,2),pole:true,side:1,h:9,seed:1});
   }
   const crossing=xy([39.2518212,-84.4674834]);
   for(const side of [-1,1])insert({p:offset(crossing,side*8,side*5),crossbuck:true});
@@ -129,7 +130,7 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
   }
   addWoodlawnCampus(insert,landmarkSign);
   dorothyCourt(insert,structure);
-  streetDetails(insert,network,xy);
+  streetDetails(insert,network,xy,clear);
   for(const b of practiceBuildingsData)if(!campusParts.has(b.id))structure(b,xy(b.center),b.ll.map(xy));
   function unpack(coords){
     const ring=[];
@@ -209,7 +210,7 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
         const pos=mix(r.a,r.b,(i+.5)/Math.ceil(r.len/28));
         const q=offset(pos,r.x*d,r.z*d);
         if(q[0]>1253&&q[0]<1327&&q[1]>-1222&&q[1]<-1178||q[0]>-140&&q[0]<-39&&q[1]>37&&q[1]<144||q[0]>860&&q[0]<965&&q[1]>591&&q[1]<777)continue;
-        if(!lots.some(o=>onPaving(q,o))&&!boards.some(o=>segment(q,o.p).len<17)&&!nearRoad(q,apron)&&!roads.some(e=>nearRoad(q,e))&&!cars.some(car=>segment(car.p,q).len<3.6))decor.push({p:q,pole,side,seed:seed+i,worn:r.worn,h:pole?8:r.name==='Chester Road'?10+seed%5:r.name==='Wabash Avenue'?5+seed%4:6+seed%5});
+        if((!pole||clear(q))&&!lots.some(o=>onPaving(q,o))&&!boards.some(o=>segment(q,o.p).len<17)&&!nearRoad(q,apron)&&!roads.some(e=>nearRoad(q,e))&&!cars.some(car=>segment(car.p,q).len<3.6))decor.push({p:q,pole,side,seed:seed+i,worn:r.worn,h:pole?8:r.name==='Chester Road'?10+seed%5:r.name==='Wabash Avenue'?5+seed%4:6+seed%5});
       }
     }
     for(const pin of pins)decor.push({...pin,p:roadsidePosition(pin.p,roads)});
@@ -282,10 +283,13 @@ export function createStreetScene(canvas,network,redraw){
     const at=(d,t)=>offset(r.a,r.x*d-r.z*t,r.z*d+r.x*t);
     // Keep the same samples on both sides of a strip. A long road, its
     // sidewalks and painted lines must crest together between graph nodes.
-    const count=Math.max(1,Math.ceil((end-start)/8));
-    const points=[];
-    for(let i=0;i<=count;i++)points.push(at(l,start+(end-start)*i/count));
-    for(let i=count;i>=0;i--)points.push(at(right,start+(end-start)*i/count));
+    const spacing=r.w?4:8;
+    const points=[at(l,start)];
+    const lo=Math.floor(start/spacing)+1,hi=Math.ceil(end/spacing)-1;
+    for(let i=lo;i<=hi;i++)points.push(at(l,i*spacing));
+    points.push(at(l,end),at(right,end));
+    for(let i=hi;i>=lo;i--)points.push(at(right,i*spacing));
+    points.push(at(right,start));
     ground(color,points);
   }
   // Subdivide long lot and path edges once, including the closing edge.
@@ -624,18 +628,28 @@ export function createStreetScene(canvas,network,redraw){
   }
   function streetSigns(posts,atBay,heading,node,selectedEdge,blocked,controls,ems){
     const used=[],seen=new Set();
-    const candidates=posts.map(o=>({...o,d:depth(o.p)})).filter(o=>
-      o.d>4&&o.d<105&&(o.junction===node||Math.abs(across(o.p))*f<o.d*w*.48));
+    const candidates=[];
+    for(const post of posts){
+      const d=depth(post.p),current=post.junction===node;
+      if(d<=3||d>105)continue;
+      const center=xy(network.nodes[post.junction]),along=depth(center);
+      // A sign around a bend, on a parallel street or past a crest
+      // shouldn't be mistaken for the next turn on this approach.
+      const [ax,ay]=project(post.p);
+      if(!atBay&&!signInView(current,along,across(center),ax,w))continue;
+      const ground=terrain.ground(ax,ay,d);
+      if(!atBay&&ay-ground>f*.6/d+1)continue;
+      candidates.push({...post,d,ax,ay:ground});
+    }
     // Prefer the post on the far curb at the current intersection, so
     // advancing to the stop line doesn't send the sign across the screen.
     candidates.sort((a,b)=>a.junction===node&&b.junction===node?b.d-a.d:
       Number(b.junction===node)-Number(a.junction===node)||a.d-b.d);
-    for(const {names,p,junction,d} of candidates){
-      if(seen.has(junction)||atBay&&names.length>1)continue;
-      const rows=signDirections(network.choices(junction,blocked),names,heading,
+    for(const {names,junction,d,ax,ay} of candidates){
+      if(seen.has(junction)||atBay&&junction!==node)continue;
+      const rows=signDirections(network.choices(junction,blocked),atBay?['Springfield Pike']:names,heading,
         junction===node?selectedEdge:undefined);
       if(!rows.length)continue;
-      const [ax,ay]=project(p);
       const size=Math.min(w<480?12:16,Math.max(11,10+130/d));
       const font='800 '+size+'px system-ui';
       ctx.font=font;
@@ -645,20 +659,38 @@ export function createStreetScene(canvas,network,redraw){
         row.width=Math.min(w*.77,Math.min(w*.43,ctx.measureText(row.name).width+18)+tab*tabs);
       }
       const sw=Math.max(...rows.map(row=>row.width)),height=rows.length*sh;
-      let x=atBay?w/2:Math.min(w*.94-sw/2,Math.max(w*.06+sw/2,ax));
-      const top=atBay?Math.max(67,h*.32-sh-12):Math.max(ems?105:w<480?82:69,Math.min(sky-34,project(p,3.6)[1])-height);
-      const overlaps=u=>controls.some(b=>Math.abs(b.x-u)<(sw+b.sw)/2+4&&Math.abs(b.y-top-height/2)<(height+b.sh)/2+4);
-      if(!atBay&&overlaps(x)){
-        const options=[w*.055+sw/2,w*.945-sw/2].filter(u=>!overlaps(u));
-        if(options.length)x=options.sort((a,b)=>Math.abs(a-x)-Math.abs(b-x))[0];
+      const margin=w*.055+sw/2;
+      const clamp=x=>Math.min(w-margin,Math.max(margin,x));
+      const floor=ems?105:w<480?82:69;
+      let x=atBay?w/2:clamp(ax);
+      // Limit the apparent height in screen space relative to this curb,
+      // not the flat horizon. Keep the physical post at its projected foot.
+      let top=atBay?Math.max(67,h*.32-sh-12):
+        Math.max(floor,ay-Math.max(eyeHeight*f/d+34,3.6*f/d)-height);
+      const overlaps=(u,v)=>[...controls,...used].some(b=>
+        Math.abs(b.x-u)<(sw+b.sw)/2+6&&Math.abs(b.y-v-height/2)<(height+b.sh)/2+6);
+      if(!atBay&&overlaps(x,top)){
+        const options=[];
+        for(const b of [...controls,...used]){
+          options.push([x,b.y-b.sh/2-height-7]);
+          for(const side of [-1,1])options.push([clamp(b.x+side*((sw+b.sw)/2+7)),top]);
+        }
+        const best=options.filter(([u,v])=>v>=floor&&!overlaps(u,v)&&Math.abs(u-ax)<=sw*.55)
+          .sort((a,b)=>Math.hypot(a[0]-ax,a[1]-top)-Math.hypot(b[0]-ax,b[1]-top))[0];
+        if(best)[x,top]=best;
+        else if(junction!==node)continue;
       }
       if(used.some(b=>Math.abs(b.x-x)<(sw+b.sw)/2+12))continue;
       seen.add(junction);
       used.push({x,y:top+height/2,sw,sh:height});
       const pole=Math.max(2,Math.min(6,115/d));
-      const postX=Math.max(x-sw*.3,Math.min(x+sw*.3,ax));
-      ctx.fillStyle='#35385c';ctx.fillRect(postX-pole/2,top+sh*.5,pole,ay-top-sh*.5);
-      ctx.fillStyle='#c5dbf5';ctx.fillRect(postX-pole/2,top+sh*.5,pole*.4,ay-top-sh*.5);
+      if(ax>=0&&ax<=w&&ay>top+height){
+        const py=top+height-sh*.5;
+        for(const [color,width] of [['#35385c',pole],['#c5dbf5',pole*.4]]){
+          ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax,py);ctx.lineTo(x,py);
+          ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+        }
+      }
       ctx.textBaseline='middle';ctx.textAlign='center';
       rows.forEach(({name,width,left,right},i)=>{
         const y=top+i*sh,origin=x-width/2;
@@ -757,7 +789,7 @@ export function createStreetScene(canvas,network,redraw){
       ctx.fillText(sign.text,x,y,sw-10);
     }
   }
-  return ({position,heading,corner,look,path,blocked,landmarks,names,numbers,hydrants,approach,junction,selectedEdge,arrivedCampus,arrival,atBridge,hospital})=>{
+  return ({position,heading,corner,look,path,blocked,landmarks,names,numbers,hydrants,approach,junction,guideNode=junction,selectedEdge,arrivedCampus,arrival,atBridge,hospital})=>{
     const ratio=Math.min(devicePixelRatio||1,2);
     w=canvas.clientWidth;h=canvas.clientHeight;
     if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
@@ -855,7 +887,12 @@ export function createStreetScene(canvas,network,redraw){
       strip(drive,-1.75,1.75,worn?'#988579':'#b9b5a3');
       strip(drive,-1.57,1.57,worn?'#c2a991':'#e1d4bf');
     }
-    const props=approachProps(controls,heading,eye,width);
+    const props=approachProps(controls,heading,eye,width).filter(prop=>{
+      const q=prop.at(prop.w+1),d=depth(q);
+      if(d<2.5)return false;
+      const [x,y]=project(q,prop.stop?2.45:6.8);
+      return y<=terrain.ground(x,y,d)+1;
+    });
     pavement(roads.filter(r=>visible(r.p,r.len*.5+12)),atBridge?[]:path.map(xy),props);
     for(const o of lots)if(o.crosswalk)ground(o.surface,o.lot);
     if(visible([-111,109],38)&&segment(eye,[-111,109]).len<95){
@@ -867,7 +904,7 @@ export function createStreetScene(canvas,network,redraw){
         ctx.fillStyle=['#e3d5bb','#8d8170','#736e65'][j%3];ctx.fillRect(u,v,s,s*.46);
       }
     }
-    if(!poolView&&!fieldView)landscape.grain(ctx,w,h,sky-f*grade,f,eye,dx,dz);
+    if(!poolView&&!fieldView)landscape.grain(ctx,w,h,terrain.profile,f,eye,dx,dz);
     const items=[],signs=[];
     for(const o of buildings){
       if(!visible(o.p,o.radius+1))continue;
@@ -937,9 +974,9 @@ export function createStreetScene(canvas,network,redraw){
     const occupied=[];
     // Place one red marker at the next campus turn. Its road is chosen
     // using the same directed edges as the map and the driving controls.
-    const guide=bayDirections(network,hospital)?.get(junction);
+    const guide=bayDirections(network,hospital)?.get(guideNode);
     if(guide&&!arrivedCampus){
-        const q=xy(network.nodes[junction]),c=network.choices(junction).find(c=>c.edge===guide.edge);
+        const q=xy(network.nodes[guideNode]),c=network.choices(guideNode).find(c=>c.edge===guide.edge);
         if(c&&segment(p,q).len<55){
           const a=c.heading*rad;
           const at=offset(q,Math.sin(a)*7+Math.cos(a)*4.6,Math.cos(a)*7-Math.sin(a)*4.6);
@@ -966,7 +1003,10 @@ export function createStreetScene(canvas,network,redraw){
           ctx.lineWidth=o.panel.stroke??.9;ctx.strokeStyle=o.panel.color;ctx.stroke();
         }
       }
-      else if(o.prop)drawControl(ctx,o.prop,project,depth,f,w,sky,occupied);
+      else if(o.prop){
+        const q=o.prop.at(o.prop.w+1);
+        drawControl(ctx,o.prop,project,depth,f,w,project(q,eyeHeight)[1],occupied);
+      }
       else if(o.freight)drawFreight(o,eye,project,depth,polygon,oval);
       else if(o.military)drawTruck(o,eye,project,polygon,oval);
       else if(o.car)drawCar(o,eye,project,polygon,oval);
@@ -983,11 +1023,11 @@ export function createStreetScene(canvas,network,redraw){
     ctx.setTransform(ratio,0,0,ratio,0,0);
     ctx.imageSmoothingEnabled=false;
     ctx.drawImage(world,0,0,w,h);
-    const ems=guide&&!arrivedCampus&&!look&&segment(p,xy(network.nodes[junction])).len<45;
+    const ems=guide&&!arrivedCampus&&!look&&segment(p,xy(network.nodes[guideNode])).len<45;
     const used=names&&!arrivedCampus&&!arrival?streetSigns(blocked?posts.filter(post=>!beyondTrain(post)):posts,approach&&!look&&segment(p,apron.a).len<5,heading,junction,selectedEdge,blocked,occupied,ems):[];
     used.push(...occupied);
     if(ems){
-      const c=network.choices(junction).find(c=>c.edge===guide.edge);
+      const c=network.choices(guideNode).find(c=>c.edge===guide.edge);
       if(c){
         const a=(c.heading-heading+540)%360-180;
         const arrow=Math.abs(a)>150?'↶':Math.abs(a)<26?'↑':a<0?'←':'→';

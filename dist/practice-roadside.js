@@ -49,6 +49,14 @@ export function weatheredArea(network,xy){
   };
 }
 
+// Keep a close selected corner visible during a side look. Otherwise the
+// junction must be ahead on the current approach, even for a queued turn.
+export function signInView(current,forward,lateral,anchorX,w){
+  if(current&&Math.hypot(forward,lateral)<16)return true;
+  return forward>=5&&Math.abs(lateral)<=6+forward*(current ? .24 : .08)&&
+    anchorX>=w*.03&&anchorX<=w*.97;
+}
+
 // One panel per named street. Keep both arrowheads on two-way cross
 // streets, but only sign exits available in the practice network.
 export function signDirections(choices,names,heading,selectedEdge){
@@ -71,9 +79,57 @@ export function signDirections(choices,names,heading,selectedEdge){
   return [...rows.values()];
 }
 
+// Static roadside objects must clear all approaches, including curved
+// centerlines, unnamed entrances and the pavement extending past each node.
+export function roadClearance(network,xy,width,apron){
+  const cells=new Map(),cell=n=>Math.floor(n/32),key=(x,z)=>x*100000+z;
+  function add([x,z],[X,Z],w){
+    const len=Math.hypot(X-x,Z-z);
+    if(!len)return;
+    const segment={x,z,dx:(X-x)/len,dz:(Z-z)/len,len,w};
+    const pad=w+3;
+    for(let i=cell(Math.min(x,X)-pad);i<=cell(Math.max(x,X)+pad);i++){
+      for(let j=cell(Math.min(z,Z)-pad);j<=cell(Math.max(z,Z)+pad);j++){
+        const k=key(i,j);
+        if(!cells.has(k))cells.set(k,[]);
+        cells.get(k).push(segment);
+      }
+    }
+  }
+  for(const e of network.edges){
+    if(e.parkingSpur)continue;
+    const line=e.ll.map(xy);
+    for(let i=1;i<line.length;i++)add(line[i-1],line[i],width(e));
+  }
+  if(apron)add(apron.a,apron.b,apron.w);
+  return ([x,z])=>{
+    for(const r of cells.get(key(cell(x),cell(z)))||[]){
+      const a=x-r.x,b=z-r.z;
+      if(Math.abs(a*r.dz-b*r.dx)>r.w+1.1)continue;
+      const t=a*r.dx+b*r.dz;
+      const end=Math.max(0,-t-.65,t-r.len-.65);
+      if(end===0||Math.hypot(end,a*r.dz-b*r.dx)<=r.w+1.1)return false;
+    }
+    return true;
+  };
+}
+
+// Prefer the original corner. At oblique intersections, search the same
+// side of the junction for a clear verge rather than moving into a lane.
+function corner(x,z,u,v,clear){
+  const radius=Math.hypot(u,v),angle=Math.atan2(v,u);
+  for(let extra=0;extra<=6;extra+=1.5){
+    for(const degrees of [0,10,-10,20,-20,30,-30,45,-45,60,-60,75,-75]){
+      const theta=angle+degrees*Math.PI/180;
+      const p=[x+(radius+extra)*Math.cos(theta),z+(radius+extra)*Math.sin(theta)];
+      if(clear(p))return p;
+    }
+  }
+}
+
 // Combine both ends of named roads, including incoming one-way streets.
 // Place the blades at opposing corners so either approach can see a post.
-export function streetPosts(network,xy,width){
+export function streetPosts(network,xy,width,clear=roadClearance(network,xy,width)){
   const intersections=new Map(),posts=[];
   for(const edge of network.edges){
     const name=practiceRoadName(edge);
@@ -90,20 +146,22 @@ export function streetPosts(network,xy,width){
   }
   const station=network.targets.find(t=>t.kind==='station');
   for(const [id,streets] of intersections){
-    if(streets.size<2&&id!==station.node)continue;
+    if(streets.size<2&&id!==station?.node)continue;
     const [x,z]=xy(network.nodes[id]);
     const [a,b]=streets.values();
     const names=[...streets.keys()].slice(0,3);
-    if(id===station.node){
+    if(id===station?.node){
       // The west shoulder is occupied by the bay apron.
-      posts.push({junction:id,names,p:[x+a.w,z+6]});
+      const p=corner(x,z,a.w,6,clear);
+      if(p)posts.push({junction:id,names,p});
       continue;
     }
     const span=b.w;
     const side=a.x*b.x+a.z*b.z<0?-1:1;
     for(const s of [-1,1]){
       const f=span*s,r=a.w*s*side;
-      posts.push({junction:id,names,p:[x+a.x*f+a.z*r,z+a.z*f-a.x*r]});
+      const p=corner(x,z,a.x*f+a.z*r,a.z*f-a.x*r,clear);
+      if(p)posts.push({junction:id,names,p});
     }
   }
   return posts;

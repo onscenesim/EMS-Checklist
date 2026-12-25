@@ -44,19 +44,26 @@ export function viewGrade([x,z],dx,dz,sample=elevation){
 export function sightlines([x,z],dx,dz,eyeY,sky,f,w,sample=elevation){
   const columns=36,interval=10,lines=[];
   const slopes=new Float32Array(columns+1).fill(Infinity);
-  for(let d=interval;d<=310;d+=interval){
+  const profile=[];
+  // Keep the true projected heights for texture mapping. Only the clipping
+  // mask uses the running minimum (a crest can hide ground farther away).
+  for(let d=1;d<=310;d+=d<4?1:d<10?2:d<40?5:interval){
+    const row=new Float32Array(columns+1);
     for(let i=0;i<=columns;i++){
       const side=(i/columns-.5)*w*d/f;
       const y=sample(x+dx*d+dz*side,z+dz*d-dx*side);
-      slopes[i]=Math.min(slopes[i],sky+f*(eyeY-y)/d);
+      row[i]=sky+f*(eyeY-y)/d;
+      slopes[i]=Math.min(slopes[i],row[i]);
     }
-    lines.push(slopes.slice());
+    if(d<=100)profile.push({depth:d,row});
+    if(d%interval===0)lines.push(slopes.slice());
   }
   function edge(ctx,line,extra){
     for(let i=0;i<=columns;i++)ctx.lineTo(i*w/columns,line[i]+extra);
   }
   return {
     ridge:slopes,
+    profile,
     clip(ctx,band){
       ctx.beginPath();ctx.moveTo(0,0);
       edge(ctx,lines[band],2);

@@ -1,3 +1,6 @@
+import {roadClearance} from './practice-roadside.js';
+import {roadWidth} from './practice-traffic.js';
+import {elevation} from './practice-terrain.js';
 import {parkedCar} from './practice-cars.js';
 
 // The surveyed outline merges six entrances into one slab. Separate the
@@ -100,7 +103,7 @@ export function courtWall(len,front,draw,detail,row){
 }
 
 // Features with fixed geography, independent of the dispatch and camera.
-export function streetDetails(insert,network,xy){
+export function streetDetails(insert,network,xy,clear=roadClearance(network,xy,roadWidth)){
   function face(a,b,h,H,color,anchor){
     const p=[(a[0]+b[0])/2,(a[1]+b[1])/2];
     const points=[[...a,h],[...b,h],[...b,H],[...a,H]];
@@ -146,31 +149,36 @@ export function streetDetails(insert,network,xy){
     'Chester Road':-1,'Mangham Drive':1,'Congress Avenue':-1};
   for(const [street,side] of Object.entries(profiles)){
     const poles=[];
+    const axis=street==='Mangham Drive'||street==='Chester Road'?1:0;
     for(const e of network.edges){
-      if(e.name!==street)continue;
-      const [x,y]=xy(e.ll[0]);
-      if(x<0||x>1800||y< -1250||y>320)continue;
-      const [X,Y]=xy(e.ll.at(-1)),len=Math.hypot(X-x,Y-y);
-      if(len<1)continue;
-      const dir=Math.sign(street==='Chester Road'||street==='Mangham Drive'?Y-y:X-x);
-      const d=(e.kind==='tertiary'?6.1:4.63)*side*dir;
-      for(let j=0;j<len;j+=37){
-        const p=[x+((X-x)*j+(Y-y)*d)/len,y+((Y-y)*j-(X-x)*d)/len];
-        if(poles.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<27))continue;
-        poles.push(p);
+      if(e.name!==street||e.parkingSpur)continue;
+      const line=e.ll.map(xy);
+      const dir=Math.sign(line.at(-1)[axis]-line[0][axis])||1;
+      const d=(roadWidth(e)+1.55)*side*dir;
+      // Walk the actual bends, testing alternate locations along the verge
+      // until one clears the intersection and the previous pole.
+      for(let i=1;i<line.length;i++){
+        const [x,y]=line[i-1],[X,Y]=line[i];
+        if(x<0||x>1800||y< -1250||y>320)continue;
+        const len=Math.hypot(X-x,Y-y);
+        for(let j=0;j<len;j+=3){
+          const p=[x+((X-x)*j+(Y-y)*d)/len,y+((Y-y)*j-(X-x)*d)/len];
+          if(!clear(p)||poles.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<31))continue;
+          poles.push(p);
+        }
       }
     }
-    const axis=street==='Mangham Drive'||street==='Chester Road'?1:0;
     poles.sort((a,b)=>a[axis]-b[axis]);
     for(const [i,p] of poles.entries()){
       insert({p,furniture:'utility',seed:i});
       const q=poles[i+1];
       if(!q||Math.hypot(p[0]-q[0],p[1]-q[1])>66)continue;
+      const rise=elevation(...q)-elevation(...p);
       for(const h of [7.45,8.14])for(let k=0;k<4;k++){
-        const pt=t=>[p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1]),h-2.7*t*(1-t)];
+        const pt=t=>[p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1]),h+t*rise-2.7*t*(1-t)];
         const a=pt(k/4),b=pt((k+1)/4),mid=pt((k+.5)/4);
         const lift=([x,y,z])=>[x,y,z+.046];
-        insert({p:mid,radius:10,range:96,panels:[{p:mid,color:'#534b44',stroke:.2,points:[a,b,lift(b),lift(a)]}]});
+        insert({p:mid,radius:10,range:96,panels:[{p:mid,anchor:p,color:'#534b44',stroke:.2,points:[a,b,lift(b),lift(a)]}]});
       }
     }
   }

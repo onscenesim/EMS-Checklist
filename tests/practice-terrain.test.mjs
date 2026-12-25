@@ -68,3 +68,13 @@ test('creek crossings follow the approaches and I-75 stays below the bridge deck
   }
   assert.ok(roadSurface([1841,-855],180)(1841,-855)>177);
 });
+
+test('texture sampling follows the road grade and cross slope before the first crest',()=>{
+  const eye=[0,0],sample=(x,z)=>180+.03*x+.08*z;
+  const {profile}=sightlines(eye,0,1,182.25,220,540,800,sample);
+  for(const {depth,row} of profile){
+    const mid=(row.length-1)/2;
+    assert.ok(Math.abs(row[mid]-(220+540*(2.25/depth-.08)))<.001);
+    assert.ok(Math.abs(row[0]-row.at(-1)-24)<.001);
+  }
+});
