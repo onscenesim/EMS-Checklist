@@ -117,3 +117,13 @@ All nine practice destinations require the bay node. Red arrows follow the local
 | Children's Liberty | Liberty One Drive | [Emergency driveway](https://www.openstreetmap.org/way/737742824) |
 
 Run `python3 scripts/build-practice-bays.py` once on the matching base network after the address update, followed by `python3 scripts/build-practice-campuses.py`. The bay builder splits existing road edges and adds missing emergency lanes from the cached OpenStreetMap extracts. It relies on the current network's node IDs. Run `npm test` and the continuous driving and facade browser checks after regeneration.
+
+## District elevation
+
+The first-person view uses the [USGS 3DEP bare-earth elevation service](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer). The saved grid covers Woodlawn and Lincoln Heights, including all 2,746 numbered practice addresses. The game loads it locally. Outside the sampled area the surface eases to a flat plane over one kilometer, including the distant hospital scenes.
+
+The builder requests a floating-point TIFF in meters, smooths isolated ground changes and blends the shoulders toward nearby road centerlines. It samples an 8 m grid on the scene's east and north axes and stores decimeter differences. Grid spacing and storage precision do not imply survey accuracy. The map shows about 10 m of rise west on Dorothy Court from Mangham Drive to the turnaround and 20 m north on Mangham from Dorothy to the crest.
+
+Bare-earth data can follow creek beds or lower roads under bridges. The model interpolates short creek spans and estimates the upper level at three I-75 crossings from the approaches. It keeps the Glendale Milford railroad deck level above the road cut. The simulated heights and clearances are for visual practice only.
+
+To regenerate after updating the road network, run `python3 scripts/build-practice-terrain.py` with NumPy and Pillow installed. Supply a previously saved TIFF as the first argument to rebuild offline. The script writes `dist/practice-heights.js`. Run `node --test tests/practice-terrain.test.mjs` to check coverage, grade direction, continuity, crest visibility and bridge levels.

@@ -1,3 +1,4 @@
+import {elevation,viewGrade,sightlines,roadSurface} from './practice-terrain.js';
 import {addBays,bayDirections} from './practice-bays.js';
 import {entries} from './practice-entries.js';
 import {streetDetails,dorothyCourt,onCourt,storefronts,courtWall} from './practice-neighborhoods.js';
@@ -239,10 +240,16 @@ export function createStreetScene(canvas,network,redraw){
   const buffer=world.getContext('2d',{alpha:false});
   const landscape=createScenery();
   let ctx;
-  let w,h,cx,sky,f,eye,dx,dz,worn,eyeHeight;
+  let w,h,cx,sky,f,eye,dx,dz,worn,eyeHeight,eyeY,level,terrain,sample;
   const depth=p=>(p[0]-eye[0])*dx+(p[1]-eye[1])*dz;
   const across=p=>(p[0]-eye[0])*dz-(p[1]-eye[1])*dx;
-  const project=(p,y=0,d=depth(p))=>[cx+f*across(p)/d,sky+f*(eyeHeight-y)/d];
+  const project=(p,y=0,d=depth(p))=>[
+    cx+f*across(p)/d,sky+f*(eyeY-(level??sample(p[0],p[1]))-y)/d
+  ];
+  function surfacePoint(p,d){
+    const [x,y]=project(p,0,d);
+    return [x,terrain.ground(x,y,d)];
+  }
   function polygon(color,points){
     ctx.fillStyle=color;
     ctx.beginPath();
@@ -265,15 +272,33 @@ export function createStreetScene(canvas,network,redraw){
     let a=points.at(-1),da=depth(a);
     for(const b of points){
       const db=depth(b);
-      if((da>=.6)!==(db>=.6))screen.push(project(mix(a,b,(.6-da)/(db-da)),0,.6));
-      if(db>=.6)screen.push(project(b,0,db));
+      if((da>=.6)!==(db>=.6))screen.push(surfacePoint(mix(a,b,(.6-da)/(db-da)),.6));
+      if(db>=.6)screen.push(surfacePoint(b,db));
       a=b;da=db;
     }
     if(screen.length>2)polygon(color,screen);
   }
   function strip(r,l,right,color,start=-.05,end=r.len+.05){
     const at=(d,t)=>offset(r.a,r.x*d-r.z*t,r.z*d+r.x*t);
-    ground(color,[at(l,start),at(right,start),at(right,end),at(l,end)]);
+    // Keep the same samples on both sides of a strip. A long road, its
+    // sidewalks and painted lines must crest together between graph nodes.
+    const count=Math.max(1,Math.ceil((end-start)/8));
+    const points=[];
+    for(let i=0;i<=count;i++)points.push(at(l,start+(end-start)*i/count));
+    for(let i=count;i>=0;i--)points.push(at(right,start+(end-start)*i/count));
+    ground(color,points);
+  }
+  // Subdivide long lot and path edges once, including the closing edge.
+  function contour(points){
+    const outline=[];
+    let a=points.at(-1);
+    for(const b of points){
+      const n=Math.ceil(segment(a,b).len/8);
+      for(let j=1;j<n;j++)outline.push(mix(a,b,j/n));
+      outline.push(b);
+      a=b;
+    }
+    return outline;
   }
   function forecourt(o){
     const [index,side,width,depth]=o.site;
@@ -340,6 +365,9 @@ export function createStreetScene(canvas,network,redraw){
     }
   }
   function pavement(roads,path,props){
+    // Keep the lower highway and its markings out of the upper carriageway.
+    if(sample!==elevation)roads=roads.filter(r=>!r.fast||
+      [r.a,r.b,r.p].every(q=>sample(...q)-elevation(...q)<.5));
     const paved=roads.filter(r=>!r.rail);
     for(const r of paved){
       if(!r.gravel)sidewalk(r,strip,depth(r.p)<68);
@@ -425,6 +453,11 @@ export function createStreetScene(canvas,network,redraw){
   }
   function wall({a,b,building:o,front,loadingWidth,lo=0,hi=1}){
     const da=depth(a),db=depth(b),worn=o.worn;
+    // Keep the roof and facade level. Expose a foundation on the downhill
+    // side instead of stretching windows or leaving air under the building.
+    const u=mix(a,b,lo),v=mix(a,b,hi);
+    const base=q=>project(q,Math.min(0,elevation(q[0],q[1])-level)-.08);
+    polygon('#81756c',[project(u,.03),project(v,.03),base(v),base(u)]);
     if(o.design){
       // Anchor bays to the full wall even as one end passes the windshield.
       const r=segment(a,b),sun=r.x*r.z>0;
@@ -672,7 +705,8 @@ export function createStreetScene(canvas,network,redraw){
       const size=Math.max(12,Math.min(w<500?15:20,11+175/d));
       const sw=Math.ceil(size*.68*owner.number.length+13),sh=size+7;
       if((i-start)*4<sw*.76)continue;
-      const x=mid*4,y=sky-Math.min(f*.64/d,sh*.8);
+      const x=mid*4,y=sky+f*(eyeY-owner.level-eyeHeight)/d-Math.min(f*.64/d,sh*.8);
+      if(y>terrain.ground(x,y,d)+1)continue;
       if(x-sw/2<w*.06||x+sw/2>w*.94)continue;
       candidates.push({x,y,d,sw,sh,size,owner});
     }
@@ -693,6 +727,7 @@ export function createStreetScene(canvas,network,redraw){
     ctx.textBaseline='middle';ctx.textAlign='center';
     for(const {p,d,sign,height,campus,type} of signs.sort((a,b)=>a.d-b.d)){
       const [ax,ay]=project(p,height);
+      if(ay>terrain.ground(ax,ay,d)+1)continue;
       const size=Math.max(11,Math.min(w<450?13:17,10+230/d));
       ctx.font='800 '+size+'px system-ui';
       const sw=Math.min(w*.44,ctx.measureText(sign.text).width+18),sh=size+12;
@@ -752,17 +787,23 @@ export function createStreetScene(canvas,network,redraw){
       const node=xy(origin),start=seat(node,incoming),end=seat(xy(exit),exitHeading);
       eye=mix(mix(start,node,k),mix(node,end,k),k);
     }
+    sample=roadSurface(eye,heading);
     heading=(heading+look+360)%360;
     dx=Math.sin(heading*rad);dz=Math.cos(heading*rad);
     const {roads,buildings,decor,posts,lots,controls,cars}=nearby(p);
     worn=inWeatheredArea(eye);
     const visible=(p,radius)=>depth(p)>-radius&&Math.abs(across(p))<depth(p)*cx/f+radius*2;
-    landscape.backdrop(ctx,w,h,sky,heading,worn);
-    for(const {p:mid,lot,plaza,surface,radius,line,crosswalk} of lots){
+    eyeY=sample(eye[0],eye[1])+eyeHeight;
+    const grade=viewGrade(eye,dx,dz,sample);
+    if(!fieldView&&!poolView&&!arrivedCampus)sky+=f*grade*.52;
+    terrain=sightlines(eye,dx,dz,eyeY,sky,f,w,sample);
+    landscape.backdrop(ctx,w,h,sky,heading,worn,terrain.ridge);
+    for(const lotItem of lots){
+      const {p:mid,lot,plaza,surface,radius,line,crosswalk}=lotItem;
       if(crosswalk)continue;
       if(radius&&(!visible(mid,radius)||depth(mid)>radius+(line?85:210)))continue;
       if(line){strip(line,-.078,.078,'#fff4cb');continue;}
-      ground(surface||'#939599',lot);
+      ground(surface||'#939599',lotItem.outline??=contour(lot));
       if(plaza){
         for(let j=10;j<plaza.len-8;j+=19){
           for(const lane of [36,51,66,81])strip(plaza,lane-5,lane,'#fff3bb',j,j+.22);
@@ -826,11 +867,12 @@ export function createStreetScene(canvas,network,redraw){
         ctx.fillStyle=['#e3d5bb','#8d8170','#736e65'][j%3];ctx.fillRect(u,v,s,s*.46);
       }
     }
-    if(!poolView&&!fieldView)landscape.grain(ctx,w,h,sky,f,eye,dx,dz);
+    if(!poolView&&!fieldView)landscape.grain(ctx,w,h,sky-f*grade,f,eye,dx,dz);
     const items=[],signs=[];
     for(const o of buildings){
       if(!visible(o.p,o.radius+1))continue;
       const d=depth(o.p);
+      o.level??=elevation(o.p[0],o.p[1]);
       const local=o.design?.style==='woodlawn';
       const labelVisible=fieldView||atBridge||courtView&&d>98?false:arrival==='glendale-care--main'?o.type==='nursing':poolView?o.type==='bathhouse':arrival==='national-guard--main'?o.type==='armory':
         arrival==='recreation--main'?o.type==='rec':!local||o.type==='armory'||o.type==='rec'||d<105;
@@ -840,13 +882,13 @@ export function createStreetScene(canvas,network,redraw){
       // The arrival overlook can see above the bathhouse walls.
       if(poolView&&o.type==='bathhouse'){
         const panel={points:o.ring.map(q=>[...q,o.height]),color:'#637a94'};
-        items.push({panel,d:Math.min(...o.ring.map(depth))-.1});
+        items.push({panel,level:o.level,d:Math.min(...o.ring.map(depth))-.1});
       }
       if((o.design||o.roof)&&d-o.radius<280){
         o.roof??=pitchedRoof(o.ring,o.design);
         for(const panel of o.roof){
           const z=depth(panel.p);
-          if(panel.points.some(q=>depth(q)>.6))items.push({panel,d:z,fade:d-o.radius});
+          if(panel.points.some(q=>depth(q)>.6))items.push({panel,level:o.level,d:z,fade:d-o.radius});
         }
       }
       for(let i=1;i<o.ring.length;i++){
@@ -883,7 +925,7 @@ export function createStreetScene(canvas,network,redraw){
         if(d<o.range&&visible(o.p,o.radius)){
           for(const panel of o.panels){
             const z=depth(panel.p);
-            if(z>.4||panel.points.some(q=>depth(q)>.6))items.push({panel,d:z});
+            if(z>.4||panel.points.some(q=>depth(q)>.6))items.push({panel,d:z,level:panel.anchor?elevation(...panel.anchor):undefined});
           }
         }
         continue;
@@ -906,7 +948,15 @@ export function createStreetScene(canvas,network,redraw){
         }
     }
     if(!arrivedCampus)for(const prop of props)items.push({prop,d:depth(prop.at(0))});
+    let clipBand=-1;
     for(const o of items.sort((a,b)=>b.d-a.d)){
+      const band=Math.max(-1,terrain.band(o.d));
+      if(band!==clipBand){
+        if(clipBand>=0)ctx.restore();
+        if(band>=0){ctx.save();terrain.clip(ctx,band);}
+        clipBand=band;
+      }
+      level=o.building?.level??o.level;
       ctx.globalAlpha=Math.max(0,Math.min(1,(280-(o.fade??o.d))/85));
       if(o.building)wall(o);
       else if(o.panel){
@@ -926,6 +976,8 @@ export function createStreetScene(canvas,network,redraw){
       else if(o.crossbuck)railSign(o,blocked);
       else scenery(o);
     }
+    if(clipBand>=0)ctx.restore();
+    level=undefined;
     ctx.globalAlpha=1;
     ctx=screen;
     ctx.setTransform(ratio,0,0,ratio,0,0);

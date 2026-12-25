@@ -101,11 +101,11 @@ export function courtWall(len,front,draw,detail,row){
 
 // Features with fixed geography, independent of the dispatch and camera.
 export function streetDetails(insert,network,xy){
-  function face(a,b,h,H,color){
+  function face(a,b,h,H,color,anchor){
     const p=[(a[0]+b[0])/2,(a[1]+b[1])/2];
     const points=[[...a,h],[...b,h],[...b,H],[...a,H]];
     insert({p,radius:Math.hypot(a[0]-b[0],a[1]-b[1])*.5+1,range:185,
-      panels:[{p,color,points,stroke:.27}]});
+      panels:[{p,color,points,stroke:.27,anchor}]});
   }
   function fence(a,b,count){
     const at=i=>a.map((v,k)=>v+(b[k]-v)*i/count);
@@ -117,17 +117,20 @@ export function streetDetails(insert,network,xy){
     }
   }
   // Glendale Milford passes under the railroad east of Glendale Road.
+  // Deck, piers and wing walls share one datum above the roadway.
+  const anchor=[378,831];
+  const bridge=(...args)=>face(...args,anchor);
   for(const k of [-1,1]){
     const a=[378+8*k-8,805],b=[378+8*k+8,857];
-    face(a,b,5.65,6.75,'#827e78');face(a,b,6.75,6.98,'#bdbbb0');
-    face(a,b,5.37,5.65,'#4d4a4a');
+    bridge(a,b,5.65,6.75,'#827e78');bridge(a,b,6.75,6.98,'#bdbbb0');
+    bridge(a,b,5.37,5.65,'#4d4a4a');
     for(const z of [815,846]){
       const x=378+8*k+(z-831)*.31;
-      face([x-1.4,z-4],[x+1.4,z+4],0,5.45,'#8b8882');
-      face([x,z],[x+k*26,z-2*k],0,4.5,'#aca79c');
+      bridge([x-1.4,z-4],[x+1.4,z+4],0,5.45,'#8b8882');
+      bridge([x,z],[x+k*26,z-2*k],0,4.5,'#aca79c');
     }
   }
-  insert({p:[378,831],range:180,radius:30,panels:[{p:[378,831],color:'#46444a',
+  insert({p:[378,831],range:180,radius:30,panels:[{anchor,p:[378,831],color:'#46444a',
     points:[[362,805,5.48],[378,805,5.48],[394,857,5.48],[378,857,5.48]]}]});
   fence([286,821],[344,815],12);
   fence([1141,-256],[1187,-258],11);

@@ -42,7 +42,7 @@ function panorama(){
       ctx.restore();
     }
   }
-  for(let x=0;x<W;x+=4)ellipse(ctx,'#239669',x,H,6,3+random()*7);
+
   return ctx.canvas;
 }
 
@@ -51,16 +51,33 @@ function panorama(){
 export function scenery(){
   const skybox=panorama(),random=randomSource(321);
   const grain=Float32Array.from({length:4096},()=>random()-.5);
+  const trees=Float32Array.from({length:512},()=>random());
   let ctx,texture;
   return {
-    backdrop(out,w,h,sky,heading,worn){
-      const span=Math.min(505,Math.round(w/sky*150));
+    backdrop(out,w,h,horizon,heading,worn,ridge){
+      // Extend the sky to the lowest gap and fill up to each local crest.
+      const sky=Math.max(horizon,...ridge);
+      const span=Math.min(505,Math.round(w/(h*.455)*150));
       const start=Math.floor(heading/360*skybox.width);
       const left=Math.min(skybox.width-start,span),mid=w*left/span;
       out.drawImage(skybox,start,0,left,skybox.height,0,0,mid,sky+1);
       if(left<span)out.drawImage(skybox,0,0,span-left,skybox.height,mid,0,w-mid,sky+1);
+      // A low band of trees follows the sampled skyline, even looking
+      // downhill. Keep the same silhouette as the cab pans past north.
+      const step=w*4/span;
+      for(let i=Math.floor(start/4)-1;i<=(start+span)/4+1;i++){
+        const x=(i*4-start)*w/span;
+        const u=Math.max(0,Math.min(1,x/w))*(ridge.length-1);
+        const k=Math.min(ridge.length-2,Math.floor(u));
+        const y=ridge[k]+(ridge[k+1]-ridge[k])*(u-k);
+        const height=(.008+.023*trees[i&511])*h;
+        ellipse(out,worn?'#619468':'#329767',x,y,step*1.36,height);
+      }
       out.fillStyle=worn?ramp(out,sky,h,'#c4ce6b','#93a343','#747b39'):ramp(out,sky,h,'#bcee52','#70cf22','#27a843');
-      out.fillRect(0,sky,w,h-sky);
+      out.beginPath();
+      out.moveTo(0,h);
+      ridge.forEach((y,i)=>out.lineTo(i*w/(ridge.length-1),y-1));
+      out.lineTo(w,h);out.fill();
     },
     grain(out,w,h,sky,f,eye,dx,dz){
       const cols=out.canvas.width,rows=Math.ceil(out.canvas.height*.32);
