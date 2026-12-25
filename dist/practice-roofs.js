@@ -17,7 +17,7 @@ function clip(points,value){
 
 export function pitchedRoof(ring,design){
   const {style,top,finish}=design;
-  if(!['factory','studio','shed','villa','nursing'].includes(style))return [];
+  if(!['court','row','house','factory','studio','shed','villa','nursing'].includes(style))return [];
   // Keep the ridgeline parallel to the longest wall, independent of view.
   let nx=0,nz=0,longest=0;
   for(let i=1;i<ring.length;i++){
@@ -32,7 +32,7 @@ export function pitchedRoof(ring,design){
   const spans=factory?Math.max(1,Math.min(8,Math.round(width/16))):1;
   const half=width/(spans*2),rise=Math.min(factory?2:2.6,half*.46);
   const panels=[],light=nx+nz>0?1:-1;
-  const shades=style==='nursing'?['#786353','#ae9175']:style==='villa'?['#adbccb','#edf1ef']:factory?['#314461','#66809a']:['#713a34','#bc6043'];
+  const shades=design.shades??(style==='nursing'?['#786353','#ae9175']:style==='villa'?['#adbccb','#edf1ef']:factory?['#314461','#66809a']:['#713a34','#bc6043']);
   const add=(color,points)=>{
     const p=points.reduce((sum,q)=>[sum[0]+q[0]/points.length,sum[1]+q[1]/points.length],[0,0]);
     panels.push({p,points,color});

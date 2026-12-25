@@ -32,6 +32,10 @@ export function streetscape(insert,xy,segment){
 
 export function sidewalk(r,strip,detail){
   const {w,len,name}=r;
+  if(name==='Dorothy Court'){
+    strip(r,-w-.21,w+.21,'#ede0c8');
+    return;
+  }
   const pike=name==='Springfield Pike'&&r.p[1]>-1000&&r.p[1]<1260;
   if(w<3||r.fast||(!r.worn&&!pike)){
     strip(r,-w-.48,w+.48,r.worn?'#bcab87':'#c7bb98',-.7,len+.7);
@@ -61,7 +65,32 @@ export function drawFurniture(ctx,o,x,y,s,heading){
     ctx.fillStyle=color;ctx.font='900 '+Math.round(size*100)+'px sans-serif';
     ctx.fillText(label,0,y*100,max*100);ctx.restore();
   };
-  if(k==='portico'){
+  if(k==='utility'){
+    rect('#734934',-.135,-8.55,.27,8.55);rect('#b58155',-.13,-8.55,.083,8.55);
+    rect('#654830',-1.07,-8.13,2.14,.13);
+    for(const a of [-.85,.85])rect('#4c5664',a-.1,-8.38,.2,.29);
+    if(seed%3===0){
+      rect('#757b7b',.08,-7.33,.63,.96);rect('#c3c0ae',.09,-7.31,.36,.88);
+    }
+  }else if(k==='bay'){
+    if(Math.cos((heading-o.heading)*Math.PI/180)>.45){
+      text('AMBULANCE   •   EMERGENCY',.98,-5.22,'#fff',12.65);
+      rect('#153455',-4.6,-6.84,9.2,.88);
+      text(o.title,.62,-6.39,'#fff',8.8);
+    }
+  }else if(k==='bin'){
+    rect('#804538',-1.75,-1.5,3.5,1.5);rect('#1b568e',-1.32,-1.37,2.64,1.32);
+    rect('#252e3b',-1.4,-1.5,2.8,.24);rect('#fff2ca',-.23,-.92,.51,.28);
+  }else if(k==='courtLamp'||k==='fieldLights'){
+    const high=k==='courtLamp'?4:13;
+    rect('#616462',-.08,-high,.16,high);
+    if(high===4){
+      poly('#fff5d1',[-.15,-3.86],[-.42,-4.42],[.42,-4.42],[.15,-3.86]);
+      poly('#515761',[-.49,-4.39],[0,-4.68],[.49,-4.39]);
+    }else for(let i=-2;i<=2;i++){
+      rect('#505251',i*.65-.32,-13,.64,1);rect('#f4e9d0',i*.65-.27,-12.96,.54,.84);
+    }
+  }else if(k==='portico'){
     text('Glendale',.78,-5.8,'#193e72',4.5);
     text('Place',.74,-5.14,'#193e72',3.4);
   }else if(k==='glendale'){

@@ -24,8 +24,7 @@ function ramp(ctx,y,end,...colors){
   return g;
 }
 
-// A wraparound painted sky with three ridgelines. Each hill has a sunlit
-// western face, a darker flank and a few bands of reflected sky color.
+// Low treeline keeps the sky clear behind buildings and road signs.
 function panorama(){
   const W=2048,H=180,ctx=surface(W,H),random=randomSource(96);
   ctx.fillStyle=ramp(ctx,0,H,'#2545e6','#2776ff','#4bb7ff','#8fe4ff','#fff9bf');
@@ -41,24 +40,6 @@ function panorama(){
       }
       ellipse(ctx,ramp(ctx,0,.62,'#ffffff00','#f7faff','#d4eaff'),0,.3,1.78,.34);
       ctx.restore();
-    }
-  }
-  const layers=[
-    ['#b7ceff','#8d9dea','#8585de',18,72],
-    ['#79dbd5','#37bcbc','#3499be',22,51],
-    ['#b4ed52','#68cf41','#24aa63',32,32]
-  ];
-  for(const [light,mid,dark,count,height] of layers){
-    for(let i=0;i<count;i++){
-      const radius=W/count*(.66+random()*.45),high=height*(.47+random()*.64);
-      for(const center of [i*W/count,i*W/count+W,i*W/count-W]){
-        if(center+radius<0||center-radius>W)continue;
-        ctx.save();ctx.translate(center,H);ctx.scale(radius,high);
-        poly(ctx,mid,[[-1,0],[-.6,-.34],[-.36,-.82],[-.11,-1],[.15,-.98],[.43,-.69],[.65,-.23],[1,0]]);
-        poly(ctx,light,[[-1,0],[-.6,-.34],[-.36,-.82],[-.11,-1],[.15,-.98],[-.07,-.83],[-.34,-.25]]);
-        poly(ctx,dark,[[.12,-.98],[.43,-.69],[.65,-.23],[1,0],[.21,0],[.31,-.51]]);
-        ctx.restore();
-      }
     }
   }
   for(let x=0;x<W;x+=4)ellipse(ctx,'#239669',x,H,6,3+random()*7);

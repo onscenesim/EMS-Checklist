@@ -50,10 +50,24 @@ try{
  console.log('Held driving, release, queued right turn and cancellation passed');
  for(const target of network.targets.filter(t=>t.kind==='hospital')){
    const trip=newTrip(network,{mode:'hospital',hospital:target.id,rng:()=>.8});
+   if(target.id==='bethesda'){
+     const lane=network.edges.find(e=>e.bay===target.id&&e.b===target.node);
+     trip.node=lane.a;
+     trip.heading=network.choices(trip.node).find(c=>c.to===target.node).heading;
+     await open(trip);
+     await page.waitForLoadState('networkidle');
+     assert.match(await nav.textContent(),/EMS/);
+     await preview('ems-approach');
+     await keys.press('ArrowUp');
+     await page.click('.driver-skip');
+     assert.equal((await stored()).status,'arrived');
+   }
    trip.node=target.node;
    await open(trip);
    assert.equal((await stored()).status,'arrived');
    assert.ok((await nav.textContent()).includes(target.label));
+   assert.match(await nav.textContent(),/Ambulance bay/);
+   assert.match(await page.locator('.practice-dispatch').textContent(),/Approximate training location/);
    await preview(target.id);
    await page.click('#practice-overhead');
    const map=page.locator('#practice-map');

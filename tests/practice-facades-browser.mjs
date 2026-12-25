@@ -43,6 +43,10 @@ try{
   assert.ok(labels.includes(landmarkSign(b).text),place);
   if(b.number)assert.ok(labels.includes(b.number),b.number);
  }
+ const court=await open(12378,270,'dorothy');
+ assert.ok(court.includes('1')&&court.includes('2'));
+ const west=await open(12571,294,'turnaround');
+ assert.ok(west.includes('9')||west.includes('10'));
  const numbers=await open(9973,92,'matthews');
  for(const n of ['876','877'])assert.ok(numbers.includes(n));
  await page.evaluate(()=>window.labels=[]);

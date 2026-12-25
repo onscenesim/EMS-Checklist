@@ -22,7 +22,7 @@ const landmarks={
 };
 export function frontage(b,p,ring,height){
   const known=landmarks[b.name];
-  if(!known&&!['industrial','block','garage'].includes(b.type))return null;
+  if(!known&&!['office','shop','workshop','depot','industrial','block','garage'].includes(b.type))return null;
   const seed=Math.abs(Math.imul(Number(b.id)||Math.round(p[0]*83+p[1]*137),2654435761));
   const area=b.area||0;
   const choices=b.type==='garage'?['shed']:
@@ -30,9 +30,9 @@ export function frontage(b,p,ring,height){
     area>=4500?['depot','factory','mill','depot']:
     area>=1250?['factory','mill','office','depot','workshop']:
     ['workshop','office','shop','studio','mill'];
-  const style=known?.[0]||choices[seed%choices.length];
+  const style=known?.[0]||(['office','shop','workshop','depot'].includes(b.type)?b.type:choices[seed%choices.length]);
   const palette=known?.[1]??(style==='mill'?seed%2:Math.floor(seed/71)%finishes.length);
-  let front=sites[b.id]?.[0],longest=0;
+  let front=b.front??sites[b.id]?.[0],longest=0;
   if(!front)for(let i=1;i<ring.length;i++){
     const len=Math.hypot(ring[i][0]-ring[i-1][0],ring[i][1]-ring[i-1][1]);
     if(len>longest){front=i;longest=len;}
@@ -104,7 +104,7 @@ export function drawFrontage(design,front,top,len,sun,accent,face,detail,loading
     for(let i=0;i<bays;i++){
       const x=(i+.5)*len/bays;
       panel(dark,i*len/bays,i*len/bays+.24,.4,top-.47);
-      if(front&&i===Math.floor(bays/2)&&len>=6)door(x,1.54);
+      if(front&&i===Math.floor(bays/2)&&len>3.1)door(x,Math.min(1.54,len*.26));
       else if(len>6&&((style==='workshop'&&front&&i<3)||
         (style==='depot'&&loadingWidth&&Math.abs(x-center)+2.5<loadingWidth/2)))dock(x,style==='depot');
       else if(len>5&&(front||i%2===0))pane(x,1.9,front?1.1:top-3.44,1.27,true);
@@ -120,6 +120,7 @@ export function drawFrontage(design,front,top,len,sun,accent,face,detail,loading
       stripe('#7ad6de',y+h*.6,h*.29);
       for(let x=.2;x<len-.2;x+=2.45)panel(trim,x,x+.14,y,y+h);
     }
+    if(front&&len>=3.3&&len<=8)door(center,Math.min(len*.29,1.35));
     if(front&&len>8){
       panel(color,center-3,center+3,0,top+.91);
       panel(cream,center-3.2,center+3.2,top+.72,top+.96);
@@ -137,7 +138,7 @@ export function drawFrontage(design,front,top,len,sun,accent,face,detail,loading
   for(let i=0;i<count;i++){
     const x=(i+.5)*bay,r=bay*(glass ? .43:.3);
     if(mill&&top>7)pane(x,r,4.8,top-5.68,true);
-    if(front&&i===Math.floor(count/2)&&bay>3.1)door(x,Math.min(1.13,bay*.28));
+    if(front&&i===Math.floor(count/2)&&bay>2.35)door(x,Math.min(1.13,bay*.28));
     else if(style==='factory'){
       pane(x,r,top-3.5,2.05,true);
       panel(dark,x-bay/2,x-bay/2+.27,0,top-.55);

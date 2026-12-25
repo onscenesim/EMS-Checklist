@@ -125,7 +125,7 @@ export function driverView(element,network) {
       pin.querySelector('span').textContent=d<2?'Arrived':d>1609?(d/1609).toFixed(1)+' mi':Math.round(d*3.28)+' ft';
     }
     const period=scene({...state,position,heading,path,look,corner:frame.corner,
-      junction:plan?.turn?.node??state.junction,selectedEdge:plan?.turn?.choice.edge??state.selectedEdge});
+      junction:state.hospital&&ride&&plan?.node!=null?plan.node:plan?.turn?.node??state.junction,selectedEdge:plan?.turn?.choice.edge??state.selectedEdge});
     if(period&&!ride)signalTimer=setTimeout(paint,period+10-performance.now()%period);
   }
   function tick(now){

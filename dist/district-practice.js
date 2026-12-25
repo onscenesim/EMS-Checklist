@@ -1,4 +1,4 @@
-import {campusBuildings} from './practice-campuses.js';
+import {bayDirections} from './practice-bays.js';
 import {mapHydrants} from './practice-roadside.js';
 import {stationApron} from './practice-apron.js';
 import {driverView} from './practice-driver.js';
@@ -72,10 +72,11 @@ export async function mountDistrictPractice(){
   renderBuildings(raised,landmarks||review);
   streetCandidates=[];
   for(const e of network.edges){
+   if(e.parkingSpur)continue;
    if(!e.ll.some(p=>bounds.contains(p)))continue;
    const major=/motorway|trunk|primary/.test(e.kind);
    if(zoom<13&&!major)continue;
-   L.polyline(e.ll,{color:trip?.blocked&&e.rail?'#d94936':major?'#6b91ba':'#adb8bd',weight:major?5:e.kind==='service'?1.8:3,opacity:1,interactive:false}).addTo(roadLayer);
+   L.polyline(e.ll,{color:trip?.blocked&&e.rail?'#d94936':e.bay?'#c82238':major?'#6b91ba':'#adb8bd',weight:e.bay?5:major?5:e.kind==='service'?1.8:3,opacity:1,interactive:false}).addTo(roadLayer);
    const name=practiceRoadName(e);
    if(name!=='Access road'&&(zoom>=14||major))streetCandidates.push(name===e.name?e:{...e,name});
   }
@@ -139,12 +140,18 @@ export async function mountDistrictPractice(){
    L.marker(midpoint,{interactive:false,keyboard:false,icon:L.divIcon({className:'practice-street-label',html:esc(e.name),iconSize:[width,18],iconAnchor:[width/2,9+p.y-y]})}).addTo(labelLayer);
   }
  }
- function options(){if(!trip)return [];return practiceChoices(network,trip).sort((a,b)=>angle(trip.heading,a.heading)-angle(trip.heading,b.heading));}
+ function options(){
+  if(!trip)return [];
+  const guide=bayDirections(network,trip.target)?.get(trip.node);
+  return practiceChoices(network,trip).map(c=>c.edge===guide?.edge?{...c,ems:true,name:c.name==='Access road'?'EMS approach':'EMS · '+c.name}:c).sort((a,b)=>angle(trip.heading,a.heading)-angle(trip.heading,b.heading));}
  function choiceLabel(c){const reverse=uTurnChoice(network,trip),delta=angle(trip.heading,c.heading);return c.edge===reverse?.edge&&c.to===reverse?.to?'U-turn':Math.abs(delta)>150?(delta<0?'Sharp left':'Sharp right'):turnName(delta);}
- function defaultChoice(){const opts=options();const reverse=uTurnChoice(network,trip);selected=opts.reduce((best,c,i)=>!(c.edge===reverse?.edge&&c.to===reverse?.to)&&(best<0||Math.abs(angle(trip.heading,c.heading))<Math.abs(angle(trip.heading,opts[best].heading)))?i:best,-1);}
+ function defaultChoice(){const opts=options();const reverse=uTurnChoice(network,trip);
+  const guide=opts.findIndex(c=>c.ems&&c.to!==reverse?.to);
+  if(guide>=0){selected=guide;return;}
+  selected=opts.reduce((best,c,i)=>!(c.edge===reverse?.edge&&c.to===reverse?.to)&&(best<0||Math.abs(angle(trip.heading,c.heading))<Math.abs(angle(trip.heading,opts[best].heading)))?i:best,-1);}
  function message(s){$('#practice-message').textContent=s;}
  function drawTrip(){turnLine=[];tripLayer.clearLayers();choiceLayer.clearLayers();if(!trip)return;
- if(showTarget())L.marker(network.nodes[trip.target.node],{icon:L.divIcon({className:'practice-target-pin',html:'◎',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(tripLayer).bindTooltip(esc(trip.target.label));
+ if(showTarget())L.marker(network.nodes[trip.target.node],{icon:L.divIcon({className:'practice-target-pin',html:'◎',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(tripLayer).bindTooltip(esc(trip.target.label)+(trip.target.bay?' · EMS bay':''));
  if(trip.blocked)L.marker([39.2518212,-84.4674834],{icon:L.divIcon({className:'practice-rail-pin',html:'×',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(tripLayer).bindTooltip('Rail crossing occupied · road closed');
  L.marker(network.nodes[trip.node],{zIndexOffset:1000,icon:L.divIcon({className:'practice-unit',html:`<span style="transform:rotate(${trip.heading}deg)">▲</span>`,iconSize:[16,16],iconAnchor:[8,8]})}).addTo(tripLayer);
  const c=options()[selected];if(c&&trip.status==='driving'&&!review){
@@ -198,13 +205,13 @@ export async function mountDistrictPractice(){
   const atBay=!trip||leavingBay();
   // Selecting a turn must leave the driver's viewpoint fixed until Drive.
   const arrivedCampus=trip?.status==='arrived'&&trip.target.kind==='hospital'&&
-   campusBuildings.find(b=>b.campus===trip.target.id&&b.name);
+   trip.target.bay;
   const arrival=trip?.status==='arrived'&&trip.target.access?trip.target.id:null;
   const parked=trip?.history.at(-1);
   const atBridge=parked&&network.edges[parked.edge]?.gravel&&!parked.reverse;
   const atLincoln=trip?.status==='arrived'&&trip.target.id==='lincoln-fd--main';
   const facing=atBridge?234:atLincoln?60:arrival?bearing(network.nodes[trip.node],trip.target.sourceLL):atBay?bearing(apron.bay,apron.exit):arrivedCampus?
-   bearing(network.nodes[trip.node],arrivedCampus.center):trip.heading;
+   arrivedCampus.heading:trip.heading;
   $('.driver-exit').hidden=!chosen||!atBay;
   if(atBay&&chosen){
    const turn=angle(trip.heading,chosen.heading)<0?'left':'right';
@@ -214,8 +221,8 @@ export async function mountDistrictPractice(){
    heading:facing,position:atBay?apron.bay:network.nodes[trip.node],blocked:trip?.blocked,
    approach:atBay?apron.bay:null,path:atBay&&chosen?[apron.bay,...turnLine]:turnLine,
    landmarks,names,numbers,target:trip&&showTarget()?network.nodes[trip.target.node]:null,
-   hydrants,arrival,atBridge,road:chosen?.name,junction:trip?.node,selectedEdge:chosen?.edge,arrivedCampus:!!arrivedCampus,
-   instruction:!trip?'Station 96 · Start a new practice':trip.status==='arrived'?(arrivedCampus?'Campus reached · '+trip.target.label:'Destination reached'):
+   hydrants,arrival,atBridge,road:chosen?.name,junction:trip?.node,selectedEdge:chosen?.edge,arrivedCampus:!!arrivedCampus,hospital:trip?.target.bay?trip.target:null,
+   instruction:!trip?'Station 96 · Start a new practice':trip.status==='arrived'?(arrivedCampus?'Ambulance bay · '+trip.target.label:'Destination reached'):
     atBridge&&!chosen?'Footbridge · ↓ Select a U-turn':chosen?choiceLabel(chosen)+' · '+(names?chosen.name:direction(chosen.heading)):'↓ Select a U-turn'
   },rolling||driver.moving);
   if(driver.moving){
@@ -225,7 +232,7 @@ export async function mountDistrictPractice(){
   }
  }
  function draw(rolling=false){const active=!!trip,paused=review||trip?.status!=='driving',opts=options();selected=Math.min(selected,Math.max(0,opts.length-1));
- $('.practice-dispatch').innerHTML=trip?`<span class="eyebrow">${trip.status==='arrived'?'ARRIVED':review?'PAUSED FOR REVIEW':trip.leg==='return'?'RETURN TRIP':'YOUR ASSIGNMENT'} · ${trip.mode==='hospital'?'HOSPITAL PRACTICE':trip.call.area==='lincoln'?'LINCOLN HEIGHTS':'WOODLAWN'}</span><h2>${esc(trip.target.label)}</h2><p>${esc(['address','street'].includes(trip.target.kind)?(trip.target.area==='lincoln'?'Lincoln Heights':'Woodlawn'):trip.target.address)}</p>${trip.target.access?'<p class="practice-access">'+esc(trip.target.access)+'</p>':''}<small>From ${esc(trip.origin.label)}${trip.origin.address!==trip.origin.label?' · '+esc(trip.origin.address):''}</small>${destinationIsNear(network,trip)&&trip.status==='driving'?'<div class="practice-nearby">'+(trip.target.kind==='hospital'?'Hospital approach · follow the campus pin':'Destination nearby · pin is now visible')+'</div>':''}${trip.target.id==='bethesda'?'<p class="practice-highway-options"><b>Bethesda North approaches</b><br>Glendale–Milford Road → Pfeiffer Road → Montgomery Road<br>SR-126 east → I-71 north → Pfeiffer Road<br>I-275 east toward I-71 / Columbus → Exit 50 · US-22 / OH-3 · Montgomery / Morrow</p>':''}${trip.blocked?'<div class="practice-train-alert">⚠ Train occupying the tracks past Marion. Crossing closed — find another way.</div>':''}`:'<span class="eyebrow">READY WHEN YOU ARE</span><h2>Your district, one turn at a time.</h2><p>Choose a mode above and start a new practice.</p>';
+ $('.practice-dispatch').innerHTML=trip?`<span class="eyebrow">${trip.status==='arrived'?'ARRIVED':review?'PAUSED FOR REVIEW':trip.leg==='return'?'RETURN TRIP':'YOUR ASSIGNMENT'} · ${trip.mode==='hospital'?'HOSPITAL PRACTICE':trip.call.area==='lincoln'?'LINCOLN HEIGHTS':'WOODLAWN'}</span><h2>${esc(trip.target.label)}</h2><p>${esc(['address','street'].includes(trip.target.kind)?(trip.target.area==='lincoln'?'Lincoln Heights':'Woodlawn'):trip.target.address)}</p>${trip.target.bay?'<p class="practice-access"><b>Ambulance bay · '+esc(trip.target.bay.approach)+'</b><br>Approximate training location · '+esc(trip.target.bay.evidence)+'</p>':''}${trip.target.access?'<p class="practice-access">'+esc(trip.target.access)+'</p>':''}<small>From ${esc(trip.origin.label)}${trip.origin.address!==trip.origin.label?' · '+esc(trip.origin.address):''}</small>${destinationIsNear(network,trip)&&trip.status==='driving'?'<div class="practice-nearby">'+(trip.target.kind==='hospital'?'Follow red EMS signs to the simulated bay':'Destination nearby · pin is now visible')+'</div>':''}${trip.target.id==='bethesda'?'<p class="practice-highway-options"><b>Bethesda North approaches</b><br>Glendale–Milford Road → Pfeiffer Road → Montgomery Road<br>SR-126 east → I-71 north → Pfeiffer Road<br>I-275 east toward I-71 / Columbus → Exit 50 · US-22 / OH-3 · Montgomery / Morrow</p>':''}${trip.blocked?'<div class="practice-train-alert">⚠ Train occupying the tracks past Marion. Crossing closed — find another way.</div>':''}`:'<span class="eyebrow">READY WHEN YOU ARE</span><h2>Your district, one turn at a time.</h2><p>Choose a mode above and start a new practice.</p>';
  $('.practice-stats').innerHTML=`<div><strong>${miles(trip?.meters||0)}</strong><span>Driven</span></div><div><strong>${trip?.history.filter(h=>h.turn!=='Continue').length||0}</strong><span>Turns / departures</span></div>`;
  $('#practice-review').disabled=!active;$('#practice-review').textContent=review?'Resume practice':'Pause & review route';$('#practice-return').hidden=!(trip?.status==='arrived'&&trip.leg==='outbound');$('#practice-restart').hidden=!trip;
  root.querySelectorAll('[data-drive]').forEach(b=>b.disabled=!active||paused);

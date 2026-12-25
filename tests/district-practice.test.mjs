@@ -66,16 +66,21 @@ test('hospital pins appear on approaches two miles away regardless of street or 
 });
 
 
-test('Fairfield campus arrival completes without driving the five-meter destination spur',()=>{
- const target=data.targets.find(t=>t.id==='fairfield'),spur=net.choices(target.node)[0],near=spur.to;
- const t=newTrip(net,{mode:'hospital',hospital:'fairfield',rng:()=>.5});
- t.node=near;assert.notEqual(t.node,target.node);assert.equal(completeArrival(net,t),true);assert.equal(t.status,'arrived');assert.equal(returnTrip(t),true);assert.equal(t.status,'driving');
- const approach=data.edges.find(e=>e.kind==='service'&&e.b===near&&e.a!==target.node&&net.choices(e.a).some(c=>c.to===near));assert.ok(approach);
- const driving=newTrip(net,{mode:'hospital',hospital:'fairfield',rng:()=>.5});driving.node=approach.a;drive(net,driving,net.choices(approach.a).find(c=>c.to===near));assert.equal(driving.status,'arrived');assert.ok(isArrivalNode(net,driving));
- const far=data.nodes.findIndex(p=>{const m=Math.hypot((p[0]-target.ll[0])*111000,(p[1]-target.ll[1])*86000);return m>80&&m<120;});assert.equal(isArrivalNode(net,{target,node:far}),false);
- const address={...target,kind:'address'};assert.equal(isArrivalNode(net,{target:address,node:near}),false);
+test('hospital trips finish at the ambulance bay, never at an adjacent road or loop entrance',()=>{
+ for(const target of data.targets.filter(t=>t.kind==='hospital')){
+  const trip=newTrip(net,{mode:'hospital',hospital:target.id,rng:()=>.5});
+  assert.ok(target.bay.approach);
+  assert.deepEqual(target.ll,data.nodes[target.node]);
+  const edge=data.edges.find(e=>e.bay===target.id&&e.b===target.node&&e.one!==-1);
+  assert.ok(edge,target.id);
+  trip.node=edge.a;
+  assert.equal(completeArrival(net,trip),false);
+  assert.ok(drive(net,trip,net.choices(edge.a).find(c=>c.to===target.node)));
+  assert.ok(isArrivalNode(net,trip));
+  assert.equal(trip.status,'arrived');
+  assert.ok(returnTrip(trip));
+ }
 });
-
 
 test('nearby address pins do not wait for the final three tiny road segments',()=>{
  const main=Array.from({length:12},(_,i)=>[39+i*.0001,-84]),nodes=[...main,...main.slice(0,11).map(p=>[p[0],p[1]+.0001])];

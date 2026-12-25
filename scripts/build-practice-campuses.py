@@ -1,6 +1,7 @@
 """Extract hospital outlines from the same cached OSM campuses as the driving routes."""
 import json
 import math
+from shapely.geometry import Polygon
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -37,7 +38,20 @@ for campus,groups in campuses.items():
     part=part[1:]
    refs.extend(part)
   ring=[nodes[j] for j in refs]
-  assert ring[0]==ring[-1] and len(ring)>3
+  assert ring[0]==ring[-1]
+  # OSM outer walls sometimes include the covered ambulance drive. Leave
+  # a recessed opening in the practice mesh for the canopy and its lane.
+  if target.get('bay'):
+   angle=math.radians(target['bay']['heading'])
+   u,v=math.cos(angle),math.sin(angle)
+   def at(x,z):return (u*x+v*z,u*z-v*x)
+   shape=Polygon([((x-lon)*86000,(y-lat)*111000) for y,x in ring])
+   notch=Polygon([at(-9,-30),at(9,-30),at(9,5.4),at(-9,5.4)])
+   if shape.intersects(notch):
+    cut=shape.buffer(0).difference(notch)
+    if cut.geom_type=='MultiPolygon':cut=max(cut.geoms,key=lambda g:g.area)
+    ring=[[round(lat+z/111000,8),round(lon+x/86000,8)] for x,z in cut.exterior.coords]
+  assert len(ring)>3
   center=[round(sum(p[k] for p in ring[:-1])/(len(ring)-1),7) for k in (0,1)]
   area=abs(sum((a[1]-center[1])*(b[0]-center[0])-(a[0]-center[0])*(b[1]-center[1]) for a,b in zip(ring,ring[1:])))*111000*86000/2
   levels=ways[ids[0]].find("tag[@k='building:levels']")

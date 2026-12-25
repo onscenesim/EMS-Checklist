@@ -83,3 +83,37 @@ The [county bridge announcement](https://cdnsm5-hosted.civiclive.com/UserFiles/S
 On Glendale Milford Road, the **Glendale Place** sign marks the turn for 779. The landmark assignment ends at the covered drop-off on the mapped one-way drive. The nursing home wings, firehouse interiors, sign, flags, fountain, parking surfaces, landscaping and park equipment are approximate models based on the supplied photos and cached map geometry. They are practice cues, not verified emergency access instructions.
 
 The local network refresh includes the parking aisle and drop-off. Run `node scripts/update-practice-addresses.mjs` and `python3 scripts/build-practice-streetscape.py` to regenerate the data from the saved graph and tiles. Run `npm test` and, with the local server running, `node tests/practice-parks-browser.mjs` to check the new scenes.
+
+## Building access
+
+The windshield combines OpenStreetMap geometry with Hamilton County [driveway polygons](https://services.arcgis.com/JyZag7oO4NteHGiq/ArcGIS/rest/services/Open_Data_Feature_Collection/FeatureServer/55), [building uses](https://services.arcgis.com/JyZag7oO4NteHGiq/ArcGIS/rest/services/Open_Data_Feature_Collection/FeatureServer/58) and [parcel classes](https://services.arcgis.com/JyZag7oO4NteHGiq/ArcGIS/rest/services/Open_Data_Feature_Collection/FeatureServer/0). The nearest suitable wall connects to pavement with a walk or driveway. Parking aisles, available lot space and the frontage guide the estimated stall layout. Doors, parked vehicles, landscaping and private access are scenery. A use code cannot confirm the current tenant or which entrance EMS should use.
+
+Dorothy Court has ten entrances based on the supplied photos and local address points. The White Cliff assignment uses the 6 Dorothy Court pin. The park fence, field lights, turnaround and parking bays are approximations. The creek is shown only beside the station footbridge. The Springfield Pike references include [AutoZone at 10180](https://www.autozone.com/locations/oh/cincinnati/10180-springfield-pk) and [Family Dollar at 10011](https://locations.familydollar.com/oh/cincinnati/10011-springfield-pike).
+
+After a network refresh, build the bays and campus outlines before building access. With Python, Shapely 2.1, Node and the cached OSM tiles, run the following from the project root.
+
+```sh
+python3 scripts/fetch-practice-access.py 0 55 58
+node scripts/build-practice-parking.mjs
+python3 scripts/build-practice-access.py
+```
+
+Keep the generated entries and access geometry together with the matching footprint extract. Small buildings use their index in that extract. Recheck the Dorothy Court and storefront overrides after changing the footprint order.
+
+## Ambulance bays
+
+All nine practice destinations require the bay node. Red arrows follow the local directed road network over the final 520 meters. Parking spurs without a destination or through connection are hidden. The ambulance can leave on the modeled exit or turn around on a two-way approach. Real-world entrances, gates and road layouts can change. The following evidence supports a **simulation only**. Exact stopping points, canopies and approach signs are illustrative.
+
+| Hospital | Practice approach | Placement evidence |
+| --- | --- | --- |
+| Mercy Fairfield | Mack Road | [Emergency driveway loop](https://www.openstreetmap.org/way/732707440) |
+| Bethesda North | Bethesda North Emergency | [Designated emergency lane](https://www.openstreetmap.org/way/35768504) |
+| UCMC | Highland Avenue | [UC Health ED location](https://www.uchealth.com/en/locations/uc-medical-center-emergency-department/directions-and-parking). Ambulance door unconfirmed. |
+| UC West Chester | University Drive | [Covered emergency access](https://www.openstreetmap.org/way/1241618685) |
+| Good Samaritan | Clifton Avenue | [TriHealth public ED entrance](https://www.trihealth.com/locations/good-samaritan-hospital/featured-services/emergency-care/what-to-expect-at-the-er). Ambulance door unconfirmed. |
+| Christ | Auburn Avenue | [Ambulance canopy](https://www.openstreetmap.org/way/1456797715) and nearby emergency drive |
+| Mercy Jewish | East Galbraith Road | [Emergency driveway](https://www.openstreetmap.org/way/737739949) |
+| Children's Burnet | Erkenbrecher Avenue | [Ambulance entrance](https://www.openstreetmap.org/way/1482246943) |
+| Children's Liberty | Liberty One Drive | [Emergency driveway](https://www.openstreetmap.org/way/737742824) |
+
+Run `python3 scripts/build-practice-bays.py` once on the matching base network after the address update, followed by `python3 scripts/build-practice-campuses.py`. The bay builder splits existing road edges and adds missing emergency lanes from the cached OpenStreetMap extracts. It relies on the current network's node IDs. Run `npm test` and the continuous driving and facade browser checks after regeneration.

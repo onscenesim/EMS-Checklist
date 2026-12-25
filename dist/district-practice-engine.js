@@ -5,7 +5,7 @@ export function turnName(delta){return Math.abs(delta)>150?'U-turn':Math.abs(del
 export const practiceRoadName=e=>e.name==='Access road'&&['Guard entrance','Pool','Rec Center','FD lot','Glenwood Gardens','Glendale Place'].includes(e.sign)?e.sign:e.name;
 export function createNetwork(data){
  const adjacent=data.nodes.map(()=>[]);
- data.edges.forEach((e,id)=>{if(e.one!==-1)adjacent[e.a].push({edge:id,to:e.b,reverse:false});if(e.one!==1)adjacent[e.b].push({edge:id,to:e.a,reverse:true});});
+ data.edges.forEach((e,id)=>{if(e.parkingSpur)return;if(e.one!==-1)adjacent[e.a].push({edge:id,to:e.b,reverse:false});if(e.one!==1)adjacent[e.b].push({edge:id,to:e.a,reverse:true});});
  const path=c=>c.reverse?[...data.edges[c.edge].ll].reverse():data.edges[c.edge].ll;
  const choices=(node,blocked=false)=>adjacent[node].filter(c=>!blocked||!data.edges[c.edge].rail).map(c=>{
   const e=data.edges[c.edge],name=practiceRoadName(e),ll=path(c);
@@ -66,8 +66,8 @@ export function newTrip(network,{destination='random',mode=destination==='random
  return {mode,origin,target,call,blocked,node:origin.node,heading:origin.heading??0,networkRevision:network.revision,leg:'outbound',status:'driving',history:[],meters:0,started:Date.now(),legStarted:Date.now()};
 }
 export function isArrivalNode(network,trip,node=trip.node){
- if(node===trip.target.node)return true;
- return trip.target.kind==='hospital'&&distance(network.nodes[node],network.nodes[trip.target.node])<=25&&network.choices(node,trip.blocked).some(c=>network.edges[c.edge].kind==='service');
+ // Nearby public drop-offs can be only a few meters from the EMS loop.
+ return node===trip.target.node;
 }
 export function completeArrival(network,trip){
  if(trip?.status==='driving'&&isArrivalNode(network,trip)){trip.status='arrived';trip.arrived=Date.now();return true;}return false;
