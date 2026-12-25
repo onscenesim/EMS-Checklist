@@ -71,52 +71,86 @@ function emblem(ctx,icon,x,y,s){
   ctx.restore();
 }
 
-// Paint directly into the depth-sorted scene. The backing follows the
-// projected corners and the baseline follows the slant of the facade.
-// Use the full face for text layout, even when only a wall slice is visible.
+// Lay out the entire sign in local coordinates, 100 units high. Both
+// lines, the emblem and their spacing stay fixed regardless of distance.
+function lettering(ctx,art,width){
+  const pad=art.icon?Math.min(width*.21,78):0;
+  if(art.icon)emblem(ctx,art.icon,pad*.56,0,pad*.52);
+  ctx.fillStyle=art.ink;
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  const line=(text,size,y)=>{
+    ctx.font='900 '+size+'px system-ui,sans-serif';
+    ctx.fillText(text,(width+pad)/2,y,(width-pad)*.91);
+  };
+  if(art.sub){
+    line(art.text,55,-17);
+    line(art.sub,34,25);
+  }else line(art.text,85,-2);
+}
+
+// Paint directly into the depth-sorted scene. Clip the layout to each
+// wall slice, including when one end of the sign is behind the camera.
 export function signPainter(ctx,depth,project){
   return (art,a,b,base,top,lo=0,hi=1)=>{
     const da=depth(a),db=depth(b);
-    if(Math.max(da,db)<.6||Math.min(da,db)>205)return;
+    if(Math.max(da,db)<=.6||top<=base)return;
     const start=da<.6?(.6-da)/(db-da):0,end=db<.6?(da-.6)/(da-db):1;
     lo=Math.max(lo,start);hi=Math.min(hi,end);
     if(hi<=lo)return;
-    const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-    const A=at(start),B=at(end);
-    const [x1,y1]=project(A,top),[x2,y2]=project(B,top);
-    const w=Math.abs(x2-x1);
-    if(w<.5||Math.max(x1,x2)<0||Math.min(x1,x2)>ctx.canvas.width)return;
-    const h1=project(A,base)[1]-y1,h2=project(B,base)[1]-y2;
-    const h=(h1+h2)/2,left=Math.min(x1,x2);
-    const plate=art.number;
+    const width=100*Math.hypot(b[0]-a[0],b[1]-a[1])/(top-base);
+    const edge=t=>{
+      const p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+      const [x,y]=project(p,top),h=project(p,base)[1]-y;
+      return {x,y,h,t};
+    };
+    const A=edge(start),B=edge(end);
+    const scale=ctx.getTransform().a,viewport=ctx.canvas.width/scale;
+    const visible=(u,v)=>Math.max(u.x,v.x)>0&&Math.min(u.x,v.x)<viewport;
+    if(!visible(A,B)||Math.abs(A.x-B.x)*scale<.25)return;
+    const forward=A.x<B.x;
     ctx.save();
     if(lo>start||hi<end){
-      const u=project(at(lo))[0],v=project(at(hi))[0];
+      const u=edge(lo).x,v=edge(hi).x;
       ctx.beginPath();ctx.rect(Math.min(u,v)-.25,0,Math.abs(v-u)+.5,ctx.canvas.height);ctx.clip();
     }
-    ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);
-    ctx.lineTo(x2,y2+h2);ctx.lineTo(x1,y1+h1);ctx.closePath();
+    ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y);
+    ctx.lineTo(B.x,B.y+B.h);ctx.lineTo(A.x,A.y+A.h);ctx.closePath();
     ctx.fillStyle=art.background;ctx.fill();ctx.clip();
-    if(h>5&&w>6){
-      ctx.lineWidth=Math.min(plate?2.5:4,h*.115);
-      ctx.strokeStyle=plate?'#e8dfc7':'#fff5dd';ctx.stroke();
+    ctx.lineWidth=Math.min(art.number?2.5:4,Math.min(A.h,B.h)*.1,Math.abs(A.x-B.x)*.08);
+    ctx.strokeStyle=art.number?'#e8dfc7':'#fff5dd';ctx.stroke();
+
+    // Approximate perspective on oblique faces with short affine spans.
+    // Map each span to its original fraction of the print, never stretching
+    // the remaining words to fill the visible portion of the sign.
+    function span(u,v,remaining){
+      if(u.t>=hi||v.t<=lo||!visible(u,v))return;
+      // Limit the jump when a moving sign changes subdivision. Projected
+      // height is proportional to inverse depth, so the perspective midpoint
+      // is the average of the endpoints weighted by their heights.
+      const pixels=Math.abs(u.x-v.x)*scale;
+      const error=pixels*Math.abs(u.h-v.h)/(2*(u.h+v.h));
+      if(remaining&&pixels>3&&(error>.65||Math.abs(u.h-v.h)>.15*Math.min(u.h,v.h))){
+        const mid=edge((u.t+v.t)/2);
+        span(u,mid,remaining-1);
+        span(mid,v,remaining-1);
+        return;
+      }
+      const left=forward?u:v,right=forward?v:u;
+      const from=forward?u.t:1-v.t,len=(v.t-u.t)*width;
+      ctx.save();
+      if(u!==A||v!==B){
+        const x=Math.round(left.x*scale)/scale,r=Math.round(right.x*scale)/scale;
+        ctx.beginPath();ctx.rect(x,0,r-x,ctx.canvas.height);ctx.clip();
+      }
+      const y=left.y+left.h*.5;
+      ctx.transform((right.x-left.x)/len,(right.y+right.h*.5-y)/len,
+        0,(left.h+right.h)/200,left.x,y);
+      ctx.translate(-from*width,0);
+      lettering(ctx,art,width);
+      ctx.restore();
     }
-    // Never compress a whole word into a clipped end or an edge-on sliver.
-    if(start===0&&end===1&&h>=5&&w>=art.text.length*2.15){
-      const slope=(y2+h2*.5-y1-h1*.5)/(x2-x1);
-      ctx.transform(1,slope,0,1,left,x1<x2?y1+h1*.5:y2+h2*.5);
-      const sub=art.sub&&h>=25&&w>=art.sub.length*4.1&&w>h*1.45;
-      const icon=art.icon&&h>18&&w>art.text.length*7+h*.74;
-      const pad=icon?Math.min(w*.23,h*.88):0;
-      if(icon)emblem(ctx,art.icon,pad*.56,0,Math.min(pad*.52,h*.48));
-      ctx.fillStyle=art.ink;ctx.textAlign='center';ctx.textBaseline='middle';
-      const text=(label,height,y)=>{
-        ctx.font='900 '+Math.min(height,Math.min(h1,h2)*.93)+'px system-ui,sans-serif';
-        ctx.fillText(label,(w+pad)/2,y,(w-pad)*.9);
-      };
-      text(art.text,Math.min(h*(sub?.58:.87),w*2.2/art.text.length),sub?-h*.15:-h*.02);
-      if(sub)text(art.sub,h*.265,h*.291);
-    }
+    span(A,B,6);
     ctx.restore();
   };
 }

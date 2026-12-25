@@ -285,7 +285,7 @@ export function createStreetScene(canvas,network,redraw){
   const paintSign=signPainter(screen,depth,project);
   function roadsideSign({board:{a,b,art,low,number},p},numbers){
     level=sample(...p);
-    const base=low?.78:3.28,top=base+(low?1.96:1.83);
+    const base=low?.78:3.28,top=base+(art.sub?2.36:low?1.96:1.83);
     const panel=(l,r,y,h,color)=>{
       const u=mix(a,b,l),v=mix(a,b,r);
       if(Math.min(depth(u),depth(v))<.6)return;
@@ -754,6 +754,9 @@ export function createStreetScene(canvas,network,redraw){
       if(used.some(b=>Math.abs(b.x-x)<(sw+b.sw)/2+12))continue;
       seen.add(junction);
       used.push({x,y:top+height/2,sw,sh:height});
+      // Fade the whole assembly together at the far end of the approach.
+      ctx.save();
+      if(!atBay)ctx.globalAlpha=Math.min(1,(105-d)/23);
       const pole=Math.max(2,Math.min(6,115/d));
       if(ax>=0&&ax<=w&&ay>top+height){
         const py=top+height-sh*.5;
@@ -774,6 +777,7 @@ export function createStreetScene(canvas,network,redraw){
         const l=origin+(left?tab:0),r=origin+width-(right?tab:0);
         ctx.font=font;ctx.fillStyle='white';ctx.fillText(name,(l+r)/2,y+sh/2-1,r-l-12);
       });
+      ctx.restore();
       if(w<480||used.length>=2)break;
     }
     return used;
@@ -1012,9 +1016,10 @@ export function createStreetScene(canvas,network,redraw){
         }
         continue;
       }
-      if(o.mailbox&&(!showNumbers||d>78))continue;
+      if(o.mailbox&&(!showNumbers||d>=110))continue;
       if(o.hydrant&&(!hydrants||d>140))continue;
-      if(d>2&&d<245&&visible(o.p,4))items.push({...o,d});
+      const range=o.board||o.furniture==='board'||o.furniture==='welcome'?280:245;
+      if(d>2&&d<range&&visible(o.p,4))items.push({...o,d});
     }
     const occupied=[],fascias=[];
     // Place one red marker at the next campus turn. Its road is chosen
@@ -1058,6 +1063,7 @@ export function createStreetScene(canvas,network,redraw){
       }
       else if(o.board)roadsideSign(o,showNumbers);
       else if(o.mailbox){
+        ctx.globalAlpha=Math.min(1,(110-o.d)/32);
         level=sample(...o.p);
         drawMailbox(o,eye,project,polygon,paintSign,f);
       }
