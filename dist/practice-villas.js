@@ -1,3 +1,4 @@
+import {buildingNumbers} from './practice-numbers.js';
 // Match the development to the house points, not the driver's current street.
 // The longer Medosh buildings form the attached, two-storey side of the site.
 const paints=[['#d56e4d','#ad523e'],['#f3c25f','#d39945'],['#69977c','#437465'],['#648fab','#416582']];
@@ -30,7 +31,8 @@ export function villaSites(network,xy){
     const w=extent(u,v),d=extent(v,-u);
     const at=(x,y)=>[p[0]+x*u+y*v,p[1]+x*v-y*u];
     const seed=house?Math.floor(+house.number/4):Math.round(p[0]);
-    const units=row?Math.max(2,Math.round(w/4)):1;
+    const numbers=row?buildingNumbers[b.id]:undefined;
+    const units=row?(numbers?.length??Math.max(2,Math.round(w/4))):1;
     const top=row?6.25:3.3,finish=[...paints[seed%4],trim];
     const design={style:'villa',front:1,seed,top,finish,units};
     const outline=[at(-w,d),at(w,d),at(w,-d),at(-w,-d),at(-w,d)];
@@ -54,7 +56,7 @@ export function villaSites(network,xy){
         if((seed+i)%3===0)props.push({p:at(x-w/units*.55,lawn-1.3),furniture:'lantern'});
       }
     }
-    return {ring:outline,design,props,walks,porch,number:house?.number};
+    return {ring:outline,design,props,walks,porch,number:house?.number,numbers};
   };
 }
 

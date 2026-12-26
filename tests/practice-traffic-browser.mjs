@@ -56,6 +56,14 @@ try{
  assert.ok(lake.includes('Century Lake')&&lake.includes('SAVILLE ROW'));
  assert.ok((await open(10693,323,'village-limit')).includes('THANK YOU FOR VISITING'));
  await open(23558,62,'bishopsgate-cars');
+ const hill=await open(23798,4,'mangham-hill');
+ assert.ok(hill.includes('9912–9918')&&hill.includes('9910'));
+ const court=await open(23864,6,'love-court');
+ assert.ok(court.includes('10125–10145')&&court.includes('10120'));
+ await page.evaluate(()=>{window.labels=[];});
+ await page.uncheck('#practice-numbers');
+ assert.ok(await page.evaluate(()=>!window.labels.some(t=>t==='10120'||t==='10125–10145')));
+ await page.check('#practice-numbers');
  const strip=await open(10853,230,'shopping-center');
  assert.ok(strip.includes('Kroger')&&strip.includes('SUBWAY'));
  await open(7509,5,'signal');

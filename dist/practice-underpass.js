@@ -9,9 +9,21 @@ export function cutGrade(x,z,y){
   // The elevation raster blends the embankment into the travel lanes.
   // Interpolate the bottom of the cut from the two approaches.
   const t=Math.min(1,(x-305)/20,(459-x)/27,(15-Math.abs(z-approachAxis(x)))/6);
-  if(t<=0)return y;
   const grade=181.38+.00048*(x-363)**2;
-  return y+(grade-y)*t*t*(3-2*t);
+  if(t>0)y+=(grade-y)*t*t*(3-2*t);
+  // Shape the actual grass surface behind the wing walls. A separate
+  // mesh here would also paint across the access roads and parking.
+  const v=z-approachAxis(x),s=x-380-.37*v;
+  const run=Math.max(0,(Math.abs(s)-9)/(s>0?26:23));
+  const behind=Math.abs(v)-9.6-4*run;
+  if(behind>0&&run<1.35){
+    const blend=Math.min(1,behind/3,(1.35-run)/.35,(30-Math.abs(v))/10);
+    if(blend>0){
+      const crest=181.52+6.34-((s>0?1.82:4.67)*run);
+      return y+Math.max(0,crest-y)*blend*blend*(3-2*blend);
+    }
+  }
+  return y;
 }
 
 export function railBridge(insert,elevation){
@@ -54,13 +66,6 @@ export function railBridge(insert,elevation){
       const reach=side===1?26:23;
       const end=side>0?4.7:1.85;
       const q=(t,h)=>at(side*(9+t*reach),v+k*t*4,h);
-      // Taper the ends into the verges, keeping the banks solid from
-      // either side, including when looking up from Glendale Road.
-      const toe=side>0?3.0:-.28;
-      const bankEnd=at(side*(9+reach),k*35,end-.22);
-      const base=at(side*(reach+21),k*23,toe);
-      panel('#83ac46',q(1,end),bankEnd,base,q(1,toe));
-      panel('#809f48',q(1,toe),base,at(side*(reach+21),k*23,-1),q(1,-1));
       for(let j=0;j<5;j++){
         const a=j/5,b=a+.2,height=t=>6.52+(end-6.52)*t;
         const foot=t=>elevation(...q(t,0).slice(0,2))-elevation(...anchor)-.12;
@@ -70,26 +75,22 @@ export function railBridge(insert,elevation){
         band(t=>height(t)-.32,t=>height(t)-.18,'#776e68');
         band(t=>height(t)-.18,height,'#e3d6ba');
         panel('#867d74',q(a,foot(a)),q(a+.007,foot(a+.007)),q(a+.007,height(a)-.32),q(a,height(a)-.32));
-        // Grass backs the wall up to rail grade instead of leaving the
-        // bridge suspended in front of distant buildings.
-        const bank=t=>at(side*(9+t*reach),k*35,height(t)-.22);
-        panel('#709845',q(a,height(a)-.1),q(b,height(b)-.1),bank(b),bank(a));
       }
     }
     // End fascia and continuous parapet. Fence posts sit on the coping.
-    beam(s,-31,31,5.14,5.58,'#414354');
-    beam(s,-31,31,5.15,5.25,'#21243b');
-    beam(s,-31,31,5.58,6.46,'#ac9f87');
-    beam(s,-31,31,6.46,6.66,'#ede1c3');
-    beam(s,-31,31,5.58,5.72,'#72685f');
-    for(let i=-30;i<=30;i+=3)beam(s,i,i+.095,6.66,7.64,'#3e494b');
-    for(const y of [7.05,7.56])beam(s,-30,30,y,y+.085,'#38474d');
+    beam(s,-15,15,5.14,5.58,'#414354');
+    beam(s,-15,15,5.15,5.25,'#21243b');
+    beam(s,-15,15,5.58,6.46,'#ac9f87');
+    beam(s,-15,15,6.46,6.66,'#ede1c3');
+    beam(s,-15,15,5.58,5.72,'#72685f');
+    for(let i=-15;i<=15;i+=3)beam(s,i,i+.095,6.66,7.64,'#3e494b');
+    for(const y of [7.05,7.56])beam(s,-15,15,y,y+.085,'#38474d');
     for(const side of [-1,1]){
       const a=side*7.8;
       beam(s,a-.36,a+.36,5.55,6.45,'#423f3b');
       for(const y of [5.57,5.99])beam(s,a-.28,a+.28,y,y+.22,'#ffcb40');
       for(let j=0;j<5;j++){
-        const u=side*(19+j*3.6);
+        const u=side*(21+j*3.6);
         insert({p:at(k*(6+j%3*3),u).slice(0,2),tree:true,seed:83+j*13,h:10+j%4});
       }
     }

@@ -13,17 +13,24 @@ export function parkedCar([x,z,angle,style,...pad]){
 }
 
 export function drawCar(car,eye,project,polygon,oval,ctx){
-  const {p,s,c,style,range}=car;
+  const {p,s,c,style,range,roll=0,pitch=0,twist=0}=car;
   const detail=fade(range,78,122);
   const opacity=ctx.globalAlpha;
   const [light,dark]=paint[style%paint.length];
   const suv=style>=16,h=suv?1.83:1.49;
   const dx=eye[0]-p[0],dz=eye[1]-p[1];
   const side=dx*c-dz*s>0?1:-1,end=dx*s+dz*c>0?1:-1;
-  const q=(x,z,y)=>project([p[0]+x*c+z*s,p[1]-x*s+z*c],y);
+  const q=(x,z,y)=>project([p[0]+x*c+z*s,p[1]-x*s+z*c],y+x*roll+z*pitch);
   const poly=(color,...points)=>polygon(color,points.map(a=>q(...a)));
   const top=(color,r,rear,front,y)=>poly(color,[-r,rear,y],[r,rear,y],[r,front,y],[-r,front,y]);
   top('#25304770',1.12,-2.35,2.35,.015);
+  // Both pairs need tread when seen straight on. Sidewall ellipses
+  // alone become zero-width at the ends of an aisle.
+  for(const k of [-1,1])for(const t of [-1,1]){
+    const y=k*t*twist;
+    const u=k*.95,v=k*.69,r=t*1.38;
+    poly('#202534',[u,r,y],[v,r,y],[v,r+end*.34,y+.39],[u,r+end*.34,y+.39]);
+  }
   const panel=(color,a,b,base,height,z)=>poly(color,[a,z,base],[b,z,base],[b,z,height],[a,z,height]);
   const z=end*2.19;
   panel(dark,-.95,.95,.26,.99,z);
@@ -41,8 +48,8 @@ export function drawCar(car,eye,project,polygon,oval,ctx){
     ctx.globalAlpha=opacity*detail;
     poly(light,[x,-2.19,.77],[x,2.19,.77],[x,2.19,.99],[x,-2.19,.99]);
     for(const t of [-1.38,1.38]){
-      const [u,v]=q(x,t,.38);
-      const r=Math.abs(q(x,t,.76)[1]-v);
+      const [u,v]=q(x,t,.38+Math.sign(x*t)*twist);
+      const r=Math.abs(q(x,t,Math.sign(x*t)*twist)[1]-v);
       const w=Math.min(r,Math.abs(q(x,t-.38,.38)[0]-q(x,t+.38,.38)[0])/2);
       oval('#1a2132',u,v,w,r);
       oval('#b3c3d5',u,v,w*.54,r*.54);

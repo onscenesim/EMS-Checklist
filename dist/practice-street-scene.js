@@ -1,5 +1,6 @@
 import {plazaDesign,plazaDetails,plazaLetters,plazaWall,shoppingLot} from './practice-plaza.js';
 import {underpassEdge} from './practice-underpass.js';
+import {buildingNumbers} from './practice-numbers.js';
 import {addressArt,addressMount,curbMailbox,drawMailbox} from './practice-addresses.js';
 import {roadPaint,setbackCorners} from './practice-pavement.js';
 import {prepareLetters,roadsideBoards,signPainter} from './practice-signs.js';
@@ -16,6 +17,7 @@ import {pitchedRoof,roofFacesEye,roofProjection} from './practice-roofs.js';
 import {freightTrain,drawFreight} from './practice-freight.js';
 import {frontage,drawFrontage} from './practice-frontages.js';
 import {sites} from './practice-sites.js';
+import {parkingPlan} from './practice-parking.js';
 import {parkedCar,drawCar,drawTruck} from './practice-cars.js';
 import {trafficControls} from './practice-controls.js';
 import {approachProps,drawControl,roadWidth as width} from './practice-traffic.js';
@@ -52,12 +54,18 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
   const cell=v=>Math.floor(v/160);
   // Large footprints can reach into the view even when their centre is
   // several grid cells beyond the cab. Query just this small list separately.
-  const skyline=[];
+  const skyline=[],parking=[],footprints=[];
+  let parked=new Set();
+  function checkParking(){
+    parked=new Set(parkingPlan(parking,footprints,elevation,clear));
+  }
   const padding=refreshStep+26; // Longest seat setback (Glendale) plus lateral offset.
   const clear=roadClearance(network,xy,width,apron);
   const makeBoard=roadsideBoards(network,xy,clear);
   function insert(o){
+    if(o.car)parking.push(o);
     if(o.ring){
+      footprints.push(o);
       prepareLetters(o);
       if(o.design===plazaDesign)o.letters[2]=plazaLetters(segment(o.ring[2],o.ring[3]).len);
       addressMount(o);
@@ -128,7 +136,7 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
     const villa=villaAt(b,p,ring);
     if(villa){
       const {design,number,walks,props,porch,ring:outline}=villa;
-      insert({p,ring:outline,design,height:design.top,front:1,type:'villa',walks,number,
+      insert({p,ring:outline,design,height:design.top,front:1,type:'villa',walks,number:number??villa.numbers?.[0],units:villa.numbers,
         sign:number==='740'?landmarkSign({name:villasName}):null,
         radius:Math.max(...outline.map(q=>segment(p,q).len))+2,roof:[...pitchedRoof(outline,design),...porch]});
       for(const prop of props)insert(prop);
@@ -139,7 +147,9 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
     const entry=entries[b.id],shop=storefronts[b.id];
     if(entry)b={...b,number:shop?.[3]??b.number,type:shop?.[2]??entry[1],front:b.campus?b.front:b.front??entry[0]};
     const street=entry?.[2]||'';
-    const {type,number,levels,area,campus}=b;
+    const {type,levels,area,campus}=b;
+    const units=buildingNumbers[b.id];
+    const number=b.number||units?.[0];
     const row=(type==='apartments'||type==='house')&&/Chicago Avenue|Mangham Drive|Simpson Court/.test(street);
     const height=campus?campusHeight(b):facadeHeight(type,levels,area);
     const sign=shop?{text:shop[0],background:shop[1],ink:'#fff'}:b.id==='52431690'?landmarkSign({name:'Glenwood Crossing'}):b.name?landmarkSign(b):null;
@@ -157,7 +167,7 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
     const roof=design===plazaDesign?plazaDetails(insert,ring):home?pitchedRoof(ring,{style:'house',top:height,shades,finish:['#edceac','#b36c4a','#f7e7c7']}):null;
     const site=!home&&!row&&type!=='apartments'&&sites[b.id]?.[0]===b.front?sites[b.id]:null;
     insert({p,ring,campus,front:design?.front??b.front,height:design?.top??height,
-      design,radius,site,sign,type,number,small:home,palette,roof,street,winding,entry});
+      design,radius,site,sign,type,number,units,small:home,palette,roof,street,winding,entry});
     if(type==='canopy'){
       // The island rows follow the long axis of the mapped canopy.
       const axis=ring.slice(1).map((q,i)=>segment(ring[i],q)).sort((a,b)=>b.len-a.len)[0];
@@ -182,6 +192,7 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
     ring.push(ring[0]);
     return [p,ring];
   }
+  checkParking();
   fetch('practice-footprints.json').then(r=>r.json()).then(data=>{
     for(const [i,[coords,type,levels,number]] of data.buildings.entries()){
       structure({type,levels,number,id:'s'+i},...unpack(coords));
@@ -191,6 +202,7 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
       const [p,lot]=unpack(coords);
       insert({p,lot});
     }
+    checkParking();
     plantings=new WeakMap();
     last=null;
     redraw();
@@ -208,6 +220,7 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
       insert({p:line.a,line,lot:[line.a,line.b],radius:6,layer:-2});
     }
     for(const row of data.cars)insert(parkedCar(row));
+    checkParking();
     plantings=new WeakMap();
     last=null;
     redraw();
@@ -238,6 +251,7 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
             if(o.w>=3.6&&o.len&&!o.rail&&within(p,o.p,largeRange+refreshStep+20))extensions.push(o);
             continue;
           }
+          if(o.car&&!parked.has(o))continue;
           const group=o.furniture==='bus'?stops:o.car?cars:o.arms?controls:o.lot?lots:o.ring?buildings:o.names?posts:o.hydrant?pins:
             o.board||o.panels||o.crossbuck||o.fixture||o.pole||o.furniture||o.young||o.tree?decor:roads;
           group.push(o);
@@ -496,7 +510,6 @@ export function createStreetScene(canvas,network,redraw){
     const paved=roads.filter(r=>!r.rail);
     for(const r of paved){
       if(r.underpass){
-        strip(r,-13.7,13.7,'#8ca650');
         strip(r,-9.85,9.85,'#c5b9a6');
         strip(r,-7.1,7.1,'#fff0cd');
       }else if(!r.gravel)sidewalk(r,strip,depth(r.p)<68);

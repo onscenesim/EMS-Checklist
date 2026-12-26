@@ -42,7 +42,9 @@ export function streetscape(insert,xy,segment){
 
 export function sidewalk(r,strip,detail){
   const {w,len,name}=r;
-  if(name==='Dorothy Court'){
+  // Apartment aisles already have walks behind the marked stalls.
+  // A second sidewalk at the road edge cuts through the parked cars.
+  if(['Dorothy Court','Love Court','Able Court','Hunter Court','Shivers Court'].includes(name)){
     strip(r,-w-.21,w+.21,'#ede0c8');
     return;
   }
