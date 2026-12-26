@@ -1,3 +1,4 @@
+import {sanctuaries} from './practice-institutions.js';
 import {municipalName} from './practice-signs.js';
 import {glendaleWings,glendaleName} from './practice-civic.js';
 import {drawParkMap,parkLabels} from './practice-parks.js';
@@ -6,7 +7,15 @@ import {villasName} from './practice-villas.js';
 import {campusBuildings} from './practice-campuses.js';
 import {landmarkBuildings,buildingNameVisible} from './landmark-buildings.js';
 
-export const practiceBuildingsData=[...landmarkBuildings,...glendaleWings,...campusBuildings];
+export const practiceBuildingsData=[...landmarkBuildings,...glendaleWings,...campusBuildings].map(b=>{
+  const name=sanctuaries[b.id]?.name;
+  return name?{...b,name,type:'church'}:b;
+});
+// These two small outlines live in the driver's supplemental footprint file.
+const neighborhoodChurches=[
+  {name:sanctuaries.s225.name,center:toLL([1487,-1163]),area:155},
+  {name:sanctuaries.s259.name,center:toLL([1068,-1111]),area:239}
+];
 export const campusHeight=b=>b.levels?b.levels*3.8:b.area>12000?26:b.area>4500?19:15;
 
 // Background / lettering pairs chosen to stay legible on the pale practice map.
@@ -135,6 +144,7 @@ export function placeSigns(map,L,layer,position,raised,boxes){
   const bounds=map.getBounds();
   const buildings=practiceBuildingsData.filter(b=>b.name && bounds.contains(b.center)
     && buildingNameVisible(b,position,zoom));
+  for(const b of neighborhoodChurches)if(bounds.contains(b.center)&&buildingNameVisible(b,position,zoom))buildings.push(b);
   const villas={name:villasName,center:[39.243409,-84.460161],area:0};
   const pool={name:poolName,center:toLL([-199,19]),area:0};
   const municipal={name:municipalName,center:toLL([1305,-1190]),area:0};

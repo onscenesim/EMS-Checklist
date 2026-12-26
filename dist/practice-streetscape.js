@@ -77,7 +77,14 @@ export function drawFurniture(ctx,o,x,y,s,heading){
     ctx.fillStyle=color;ctx.font='900 '+Math.round(size*100)+'px sans-serif';
     ctx.fillText(label,0,y*100,max*100);ctx.restore();
   };
-  if(k==='utility'){
+  if(k==='flag'){
+    rect('#707783',-.076,-o.h,.152,o.h);
+    rect('#fff5d8',-.04,-o.h,.063,o.h);
+    rect('#ffcb67',-.12,-o.h-.12,.24,.24);
+    rect('#fff5df',0,.18-o.h,2.7,1.54);
+    for(let j=0;j<7;j++)rect('#bd3d3d',0,.18-o.h+j*.234,2.7,.118);
+    rect('#253858',0,.18-o.h,1.16,.82);
+  }else if(k==='utility'){
     rect('#734934',-.135,-8.55,.27,8.55);rect('#b58155',-.13,-8.55,.083,8.55);
     rect('#654830',-1.07,-8.13,2.14,.13);
     for(const a of [-.85,.85])rect('#4c5664',a-.1,-8.38,.2,.29);

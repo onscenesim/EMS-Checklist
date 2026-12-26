@@ -17,20 +17,28 @@ function clip(points,value){
 
 export function pitchedRoof(ring,design){
   const {style,top,finish}=design;
-  if(!['court','row','house','factory','studio','shed','villa','nursing'].includes(style))return [];
+  if(!['court','row','house','factory','studio','shed','villa','nursing','sanctuary'].includes(style))return [];
   // Keep the ridgeline parallel to the longest wall, independent of view.
   let nx=0,nz=0,longest=0;
   for(let i=1;i<ring.length;i++){
     const x=ring[i][0]-ring[i-1][0],z=ring[i][1]-ring[i-1][1],len=Math.hypot(x,z);
     if(len>longest&&(style!=='villa'||i===1)){longest=len;nx=z/len;nz=-x/len;}
   }
+  // A sanctuary may have a lower side wing wider than the nave. Carry
+  // the entrance gable back to the far wall and leave the wings flat.
+  if(design.gable){
+    const [a,b]=ring.slice(design.gable-1,design.gable+1);
+    const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    nx=(b[0]-a[0])/len;nz=(b[1]-a[1])/len;
+  }
   const across=p=>p[0]*nx+p[1]*nz;
   const base=ring.slice(1),bounds=base.map(across);
-  const min=Math.min(...bounds),width=Math.max(...bounds)-min;
+  const min=design.gable?across(ring[design.gable-1]):Math.min(...bounds);
+  const width=(design.gable?across(ring[design.gable]):Math.max(...bounds))-min;
   if(width<.1)return [];
   const factory=style==='factory';
   const spans=factory?Math.max(1,Math.min(8,Math.round(width/16))):1;
-  const half=width/(spans*2),rise=Math.min(factory?2:2.6,half*.46);
+  const half=width/(spans*2),rise=design.rise??Math.min(factory?2:2.6,half*.46);
   const panels=[],light=nx+nz>0?1:-1;
   const shades=design.shades??(style==='nursing'?['#786353','#ae9175']:style==='villa'?['#adbccb','#edf1ef']:factory?['#314461','#66809a']:['#713a34','#bc6043']);
   const winding=Math.sign(ring.slice(1).reduce((area,b,i)=>area+ring[i][0]*b[1]-b[0]*ring[i][1],0));
@@ -66,6 +74,12 @@ export function pitchedRoof(ring,design){
       const outward=[winding*(b[1]-a[1]),winding*(a[0]-b[0]),0];
       add(factory?'#51859c':finish[1],[lower(A,top-.04),lower(B,top-.04),B,A],outward);
       add(finish[2],[lower(A,A[2]-.2),lower(B,B[2]-.2),B,A],outward);
+      // The two halves of an entrance gable share a plane. Sort them
+      // together so neither half overpaints the projecting bell tower.
+      if(j===design.gable){
+        const center=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+        panels.at(-1).p=panels.at(-2).p=center;
+      }
     }
   }
   return panels;
