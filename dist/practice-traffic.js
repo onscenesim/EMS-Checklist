@@ -14,19 +14,25 @@ export function facingArm(control,heading){
   return best;
 }
 
+const railApproach=control=>control.id===197514121||control.id===197575415;
+
 export function approachProps(controls,heading,eye,width){
   const nearby=[];
   for(const control of controls){
     const arm=facingArm(control,heading);
     if(!arm)continue;
-    const [dir,kind]=arm,s=Math.sin(dir*rad),c=Math.cos(dir*rad);
+    // Glendale Road's westbound OSM arm points down a short flare
+    // (259°). Track the through lanes beneath the railway instead.
+    const dir=control.id===197514121&&arm[0]===259?275:arm[0];
+    const kind=arm[1],s=Math.sin(dir*rad),c=Math.cos(dir*rad);
     const [x,z]=control.p,dx=x-eye[0],dz=z-eye[1];
     const d=dx*s+dz*c,across=dx*c-dz*s;
     const stop=control.kind==='all'||control.kind==='stop',w=width({kind});
-    if(d<1||d>(stop?85:175)||Math.abs(across)>w+2+d*.14)continue;
+    const limit=railApproach(control)?240:175;
+    if(d<1||d>(stop?85:limit)||Math.abs(across)>w+2+d*.14)continue;
     const at=(lateral,forward)=>[x+c*lateral+s*forward,z-s*lateral+c*forward];
     const shift=control.kind==='all'?-3.5:stop?0:6;
-    nearby.push({control,dir,w,d,stop,at:t=>at(t,shift),line:t=>at(t,stop?shift:-5)});
+    nearby.push({control,dir,w,d,stop,limit,at:t=>at(t,shift),line:t=>at(t,stop?shift:-5)});
   }
   return nearby.sort((a,b)=>a.d-b.d);
 }
@@ -120,7 +126,9 @@ export function drawControl(ctx,{control,dir,at,w:half,stop},project,depth,f,w,s
     const centers=locations.map(t=>at(t)).filter(q=>depth(q)>3);
     if(!centers.length)return;
     const level=q=>{
-      const y=Math.max(78,Math.min(sky-32,project(q,6.8)[1]));
+      // Keep distant heads at physical height. A HUD-style minimum
+      // offset would lift the next junction's lights above the bridge.
+      const y=Math.max(78,Math.min(sky-(railApproach(control)?0:32),project(q,6.8)[1]));
       return w<480?63+(y-63)*Math.max(0,Math.min(1,(d-24)/24)):y;
     };
     const top=[x,level(post)],end=[project(centers[0])[0]-pole,level(centers[0])];

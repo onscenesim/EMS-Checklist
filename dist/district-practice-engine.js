@@ -1,9 +1,14 @@
+import {practicePlaces} from './practice-places.js';
+import {underpassEdge} from './practice-underpass.js';
 export const distance=(a,b)=>Math.hypot((a[0]-b[0])*111000,(a[1]-b[1])*86000);
 export const bearing=(a,b)=>(Math.atan2((b[1]-a[1])*86000,(b[0]-a[0])*111000)*180/Math.PI+360)%360;
 export const angle=(a,b)=>((b-a+540)%360)-180;
 export function turnName(delta){return Math.abs(delta)>150?'U-turn':Math.abs(delta)<25?'Continue':delta<0?'Turn left':'Turn right';}
 export const practiceRoadName=e=>e.name==='Access road'&&['Guard entrance','Pool','Rec Center','FD lot','Glenwood Gardens','Glendale Place'].includes(e.sign)?e.sign:e.name;
 export function createNetwork(data){
+ // Keep both legal directions and all junctions. The carriageway
+ // centrelines are already offset by the cab and arrow renderer.
+ data={...data,edges:data.edges.map(e=>underpassEdge(e)?{...e,ll:[e.ll[0],e.ll.at(-1)]}:e)};
  const adjacent=data.nodes.map(()=>[]);
  data.edges.forEach((e,id)=>{if(e.parkingSpur)return;if(e.one!==-1)adjacent[e.a].push({edge:id,to:e.b,reverse:false});if(e.one!==1)adjacent[e.b].push({edge:id,to:e.a,reverse:true});});
  const path=c=>c.reverse?[...data.edges[c.edge].ll].reverse():data.edges[c.edge].ll;
@@ -38,7 +43,7 @@ export function createNetwork(data){
    label:'Lincoln Heights Municipal Building / Sheriff',sourceLL,snapMeters:Math.round(distance(hall.ll,sourceLL)),
    access:'Look for the brick entrance and sheriff sign on Steffen Avenue. The fire bays face Magee Avenue.'}];
  }
- return {...data,targets,choices,path,reachable,travel};
+ return {...data,targets:practicePlaces(targets,data.nodes),choices,path,reachable,travel};
 }
 export function rollRailClosure(area,rng=Math.random){return area==='lincoln'&&rng()<.2;}
 export const defaultPracticeMode='address';

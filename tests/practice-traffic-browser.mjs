@@ -42,6 +42,22 @@ try{
    return labels;
  };
  await cab.waitFor();
+ await page.click('[data-practice-mode="landmark"]');
+ for(const [id,label] of [['kroger-store','Kroger Store'],['kroger-fuel','Kroger Fuel Center'],['glenwood-shops','Glenwood Crossing'],['dairy-queen','Dairy Queen'],['wendys',"Wendy's"]]){
+   await page.selectOption('#practice-place',id+'--main');
+   await page.click('#practice-start');
+   assert.ok((await page.locator('.practice-dispatch h2').textContent()).includes(label));
+ }
+ for(const [node,heading,name] of [[23442,95,'east-approach'],[10215,275,'west-approach']]){
+   await open(node,heading,name);
+   await checkWorld('signalBuffer');
+ }
+ const lake=await open(10837,322,'century-lake');
+ assert.ok(lake.includes('Century Lake')&&lake.includes('SAVILLE ROW'));
+ assert.ok((await open(10693,323,'village-limit')).includes('THANK YOU FOR VISITING'));
+ await open(23558,62,'bishopsgate-cars');
+ const strip=await open(10853,230,'shopping-center');
+ assert.ok(strip.includes('Kroger')&&strip.includes('SUBWAY'));
  await open(7509,5,'signal');
  await checkWorld('signalBuffer');
  const stop=await open(7347,96,'all-way');

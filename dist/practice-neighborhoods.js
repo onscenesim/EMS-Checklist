@@ -1,3 +1,4 @@
+import {railBridge} from './practice-underpass.js';
 import {roadClearance} from './practice-roadside.js';
 import {roadWidth} from './practice-traffic.js';
 import {elevation} from './practice-terrain.js';
@@ -120,22 +121,7 @@ export function streetDetails(insert,network,xy,clear=roadClearance(network,xy,r
       face(p,q,.2,1.36,'#46606b38');
     }
   }
-  // Glendale Milford passes under the railroad east of Glendale Road.
-  // Deck, piers and wing walls share one datum above the roadway.
-  const anchor=[378,831];
-  const bridge=(...args)=>face(...args,anchor);
-  for(const k of [-1,1]){
-    const a=[378+8*k-8,805],b=[378+8*k+8,857];
-    bridge(a,b,5.65,6.75,'#827e78');bridge(a,b,6.75,6.98,'#bdbbb0');
-    bridge(a,b,5.37,5.65,'#4d4a4a');
-    for(const z of [815,846]){
-      const x=378+8*k+(z-831)*.31;
-      bridge([x-1.4,z-4],[x+1.4,z+4],0,5.45,'#8b8882');
-      bridge([x,z],[x+k*26,z-2*k],0,4.5,'#aca79c');
-    }
-  }
-  insert({p:[378,831],range:180,radius:30,panels:[{anchor,p:[378,831],color:'#46444a',
-    points:[[362,805,5.48],[378,805,5.48],[394,857,5.48],[378,857,5.48]]}]});
+  railBridge(insert,elevation);
   fence([286,821],[344,815],12);
   fence([1141,-256],[1187,-258],11);
   fence([1108,-234],[1072,-233],9);

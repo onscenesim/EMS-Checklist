@@ -9,6 +9,16 @@ export const gateways=[
 export function streetscape(insert,xy,segment){
   for(const [lat,lon,title,heading,bg,ink] of gateways)
     insert({p:xy([lat,lon]),furniture:'welcome',title,heading,bg,ink});
+  // The split drive at Bishopsgate and the outbound village limit
+  // near West Fountain. These are visual approximations from the Pike.
+  const a=[-75.4,1798.6],b=[-68.8,1799.6];
+  insert({p:[-72.1,1799.1],board:{a,b,low:true,
+    art:{text:'Century Lake',sub:'SAVILLE ROW',background:'#293e38',ink:'#fff8df'}}});
+  for(const [x,z] of [[-76,1798],[-74,1798],[-71,1798],[-68,1799],[-69,1800],[-92,1800],[-97,1801],[-98,1799],[-101,1800]])
+    insert({p:[x,z],furniture:'shrub',seed:Math.abs(x)});
+  insert({p:[-97,1800],tree:true,h:6,seed:83});
+  insert({p:[-113,1899],furniture:'welcome',title:'Woodlawn',heading:323,
+    legend:'THANK YOU FOR VISITING',bg:'#21543e',ink:'#ffdc7a'});
   for(const ll of pikeStops)insert({p:xy(ll),furniture:'bus'});
   for(const [kind,line] of pavedPaths){
     const points=line.map(xy);
@@ -127,6 +137,9 @@ export function drawFurniture(ctx,o,x,y,s,heading){
     rect('#24313b',-.07,-3.1,.14,3.1);rect('#263746',-.16,-.51,.32,.51);
     poly('#24313b',[-.17,-3],[-.34,-3.62],[0,-3.94],[.34,-3.62],[.17,-3]);
     poly('#fff2c9',[-.11,-3.12],[-.2,-3.54],[.2,-3.54],[.1,-3.12]);
+  }else if(k==='bollard'){
+    rect('#9d6b27',-.12,-1.04,.24,1.04);rect('#ffcc29',-.12,-1.04,.15,1.04);
+    rect('#fff4bc',-.12,-.91,.24,.13);
   }else if(k==='bus'){
     rect('#424959',-.065,-3.3,.13,3.3);rect('#fff8da',-.53,-3.55,1.06,1.5);
     rect('#1454a4',-.47,-3.49,.94,1.37);
@@ -143,7 +156,7 @@ export function drawFurniture(ctx,o,x,y,s,heading){
     rect(o.ink,-w,-3,w*2,2.27);rect(o.bg,-w+.09,-2.91,w*2-.18,2.09);
     if(welcome){
       poly(o.bg,[-w,-3],[0,-3.78],[w,-3]);
-      text('WELCOME TO',.44,-2.56,o.ink,w*1.7);
+      text(o.legend||'WELCOME TO',o.legend?.55:.44,-2.56,o.ink,w*1.7);
     }
     text(o.title,welcome?.94:.72,welcome?-1.65:-1.93,o.ink,w*1.82);
     if(o.note)text(o.note,.36,-1.23,o.ink,w*1.8);

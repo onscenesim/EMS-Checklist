@@ -1,3 +1,4 @@
+import {cutGrade} from './practice-underpass.js';
 import {landmarkRange} from './practice-visibility.js';
 import {grid,packed} from './practice-heights.js';
 
@@ -29,6 +30,7 @@ export function elevation(x,z){
   const k=i+j*cols,a=u-i,b=v-j;
   const y=((heights[k]*(1-a)+heights[k+1]*a)*(1-b)+
            (heights[k+cols]*(1-a)+heights[k+cols+1]*a)*b)*.1;
+  if(x>305&&x<459&&z>800&&z<860)return cutGrade(x,z,y);
   const t=outside*.001;
   return y+(200-y)*t*t*(3-2*t);
 }
