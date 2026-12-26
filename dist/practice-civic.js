@@ -78,6 +78,7 @@ export function stationWall(design,r,front,draw,detail,ctx,depth,project,polygon
     const plane=(c,x,x2,y,y2,d)=>side(c,at(x,y,d),at(x2,y,d),at(x2,y2,d),at(x,y2,d));
     const m=(b-l)*r.len/2;
     ctx.save();
+    ctx.globalAlpha*=detail;
     plane('#151c25',-m,m,0,5.12,0);ctx.clip();
     side('#796f68',at(-m,0,0),at(m,0,0),at(m,0,7),at(-m,0,7));
     for(const s of [-1,1]){

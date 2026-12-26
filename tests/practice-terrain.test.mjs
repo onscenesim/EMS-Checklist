@@ -78,3 +78,13 @@ test('texture sampling follows the road grade and cross slope before the first c
     assert.ok(Math.abs(row[0]-row.at(-1)-24)<.001);
   }
 });
+
+test('a distant ridge masks the far wall but leaves the steeple and closer buildings visible',()=>{
+  const ridge=(x,z)=>z>=375&&z<=405?8:0;
+  const view=sightlines([0,0],0,1,2,220,540,800,ridge);
+  const screen=(height,d)=>220+540*(2-height)/d;
+  assert.equal(view.hidden(370,430,screen(6,470),470),true);
+  assert.equal(view.hidden(370,430,screen(19,470),470),false);
+  assert.equal(view.hidden(370,430,screen(6,350),350),false);
+  assert.equal(view.profile.at(-1).depth,100);
+});

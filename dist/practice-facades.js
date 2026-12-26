@@ -11,7 +11,7 @@ export function facadeHeight(type,levels,area){
   return levels?levels*3.8:area>3000?9:5.3;
 }
 
-export function facade(type,top,len,sun,accent,face,triangle,detail){
+export function facade(type,top,len,sun,accent,face,triangle,detail,beginDetail){
   const panel=(color,start,end,bottom,ceil)=>face(color,start/len,end/len,bottom,ceil);
   if(type==='canopy'){
     face('#283855',0,1,top-1.14,top);
@@ -28,6 +28,7 @@ export function facade(type,top,len,sun,accent,face,triangle,detail){
   face(accent||'#734532',0,1,top-.55,top);
   face('#fff1db',0,1,top-.15,top);
   if(!detail||len<2)return;
+  beginDetail?.();
   if(type==='church'){
     const count=Math.max(1,Math.floor(len/3.9));
     for(let i=0;i<count;i++){

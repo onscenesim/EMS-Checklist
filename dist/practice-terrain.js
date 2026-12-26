@@ -1,3 +1,4 @@
+import {landmarkRange} from './practice-visibility.js';
 import {grid,packed} from './practice-heights.js';
 
 const {west,south,step,cols,rows}=grid;
@@ -47,33 +48,47 @@ export function sightlines([x,z],dx,dz,eyeY,sky,f,w,sample=elevation){
   const profile=[];
   // Keep the true projected heights for texture mapping. Only the clipping
   // mask uses the running minimum (a crest can hide ground farther away).
-  for(let d=1;d<=310;d+=d<4?1:d<10?2:d<40?5:interval){
-    const row=new Float32Array(columns+1);
+  // Beyond the local streets, sample every 20 m. Only skyline clipping
+  // needs these rows, not road texturing or the detailed ground profile.
+  const distant=300;
+  for(let d=1;d<=landmarkRange+100;d+=d<4?1:d<10?2:d<40?5:d<distant?interval:2*interval){
+    const row=d<=100?new Float32Array(columns+1):null;
     for(let i=0;i<=columns;i++){
       const side=(i/columns-.5)*w*d/f;
       const y=sample(x+dx*d+dz*side,z+dz*d-dx*side);
-      row[i]=sky+f*(eyeY-y)/d;
-      slopes[i]=Math.min(slopes[i],row[i]);
+      const py=sky+f*(eyeY-y)/d;
+      if(row)row[i]=py;
+      slopes[i]=Math.min(slopes[i],py);
     }
-    if(d<=100)profile.push({depth:d,row});
+    if(row)profile.push({depth:d,row});
     if(d%interval===0)lines.push(slopes.slice());
   }
+  const rowAt=d=>Math.floor((d<=distant?d:(d+distant)*.5)/interval);
   function edge(ctx,line,extra){
     for(let i=0;i<=columns;i++)ctx.lineTo(i*w/columns,line[i]+extra);
   }
   return {
     ridge:slopes,
     profile,
+    hidden(left,right,top,near){
+      const line=lines[Math.min(lines.length-1,rowAt(near)-2)];
+      if(!line)return false;
+      const end=Math.min(columns,Math.ceil(right*columns/w));
+      for(let i=Math.max(0,Math.floor(left*columns/w));i<=end;i++){
+        if(top<=line[i]+3)return false;
+      }
+      return true;
+    },
     clip(ctx,band){
       ctx.beginPath();ctx.moveTo(0,0);
       edge(ctx,lines[band],2);
       ctx.lineTo(w,0);ctx.closePath();ctx.clip();
     },
-    band:d=>Math.min(lines.length-1,Math.floor(d/interval)-2),
+    band:d=>Math.min(lines.length-1,rowAt(d)-2),
     // Collapse the ground beyond a hill onto the crest. This also keeps
     // route arrows and markings from bleeding onto the near side.
     ground(px,py,d){
-      const band=Math.floor(d/interval)-1;
+      const band=rowAt(d)-1;
       if(band<0)return py;
       const line=lines[Math.min(lines.length-1,band)];
       const u=Math.min(columns,Math.max(0,px*columns/w)),i=Math.min(columns-1,Math.floor(u));

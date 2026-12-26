@@ -3,10 +3,10 @@
 function randomSource(seed){
   return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 }
-function surface(width,height){
+function surface(width,height,options){
   const canvas=document.createElement('canvas');
   canvas.width=width;canvas.height=height;
-  return canvas.getContext('2d');
+  return canvas.getContext('2d',options);
 }
 function poly(ctx,fill,points){
   ctx.fillStyle=fill;
@@ -158,6 +158,7 @@ export function roadsideTree(ctx,x,y,height,seed,worn,young=false){
       poly(ctx,green[2],[[-31,-4],[-22,-23],[0,-34],[23,-21],[19,0],[-3,14],[-27,9]]);
       poly(ctx,green[1],[[-31,-4],[-22,-23],[0,-34],[17,-23],[2,-9],[-15,1]]);
       poly(ctx,green[0],[[-22,-23],[0,-34],[-6,-22],[-19,-15]]);
+      if(height>58)ctx.globalAlpha*=Math.min(1,(height-58)/24);
       if(height>58)for(let i=0;i<12;i++){
         const u=(i*37+seed)%39-21,v=(i*11+seed)%26-18;
         ctx.fillStyle=green[i%4];ctx.fillRect(u,v,3,2);
@@ -182,6 +183,7 @@ export function roadsideTree(ctx,x,y,height,seed,worn,young=false){
     }
   }
   if(height>54&&seed%3===0&&!young){
+    ctx.globalAlpha*=Math.min(1,(height-54)/24);
     for(let i=0;i<5;i++){
       const u=i*5-21,v=-3-(i*3)%5;
       poly(ctx,'#318428',[[u-3,0],[u-4,v],[u,0],[u+3,v-2],[u+3,0]]);
@@ -190,4 +192,22 @@ export function roadsideTree(ctx,x,y,height,seed,worn,young=false){
     }
   }
   ctx.restore();
+}
+
+// Cache the distant, fixed tree silhouettes. A single transparent sprite
+// fades uniformly, including where multiple crowns overlap. Nearby trees
+// still use the original vector art with seed-specific leaves and flowers.
+export function treePainter(){
+  const atlas=surface(720,336,{willReadFrequently:true}),ready=new Set();
+  return (ctx,x,y,height,seed,worn,young)=>{
+    if(height>=54)return roadsideTree(ctx,x,y,height,seed,worn,young);
+    const key=young?6+seed%6:(worn?3:0)+seed%3+(seed%13===0?12:0);
+    const u=(key%6)*120,v=Math.floor(key/6)*112;
+    if(!ready.has(key)){
+      atlas.setTransform(2,0,0,2,u,v);
+      roadsideTree(atlas,30,53,50,seed,worn,young);
+      ready.add(key);
+    }
+    ctx.drawImage(atlas.canvas,u,v,120,112,x-height*.6,y-height*1.06,height*1.2,height*1.12);
+  };
 }

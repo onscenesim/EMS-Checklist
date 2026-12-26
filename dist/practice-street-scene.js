@@ -18,7 +18,8 @@ import {parkedCar,drawCar,drawTruck} from './practice-cars.js';
 import {trafficControls} from './practice-controls.js';
 import {approachProps,drawControl,roadWidth as width} from './practice-traffic.js';
 import {facadeHeight,facade,roadsideFixture} from './practice-facades.js';
-import {scenery as createScenery,roadsideTree} from './practice-scenery.js';
+import {fade,propOpacity,buildingOpacity,buildingRange,ordinaryRange,largeRange,wallDetail,horizon,indexRadius,refreshStep} from './practice-visibility.js';
+import {scenery as createScenery,treePainter} from './practice-scenery.js';
 import {practiceHydrants,hydrantColors} from './practice-hydrants.js';
 import {roadClearance,streetPosts,signInView,signDirections,roadsidePosition,weatheredArea} from './practice-roadside.js';
 import {stationApron} from './practice-apron.js';
@@ -28,6 +29,7 @@ import {practiceBuildingsData,campusHeight,landmarkSign} from './practice-landma
 const xy=([lat,lon])=>[(lon+84.47)*86000,(lat-39.25)*111000];
 const mix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k];
 const offset=(p,x,z)=>[p[0]+x,p[1]+z];
+const within=(a,b,r)=>(a[0]-b[0])**2+(a[1]-b[1])**2<r*r;
 const rad=Math.PI/180;
 function seat(point,heading,setback=11){
   const dx=Math.sin(heading*rad),dz=Math.cos(heading*rad);
@@ -46,6 +48,10 @@ function nearRoad(p,r){
 function streetIndex(network,redraw,apron,inWeatheredArea){
   const cells=new Map(), key=(x,z)=>x*10000+z;
   const cell=v=>Math.floor(v/160);
+  // Large footprints can reach into the view even when their centre is
+  // several grid cells beyond the cab. Query just this small list separately.
+  const skyline=[];
+  const padding=refreshStep+26; // Longest seat setback (Glendale) plus lateral offset.
   const clear=roadClearance(network,xy,width,apron);
   const makeBoard=roadsideBoards(network,xy,clear);
   function insert(o){
@@ -54,7 +60,13 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
       addressMount(o);
       const board=makeBoard(o);
       if(board)insert(board);
+      o.drawRange=buildingRange(o);
+      if(o.drawRange>ordinaryRange){
+        skyline.push(o);
+        return;
+      }
     }
+    if(o.lot&&!o.radius)o.radius=Math.max(...o.lot.map(q=>segment(o.p,q).len));
     const k=key(cell(o.p[0]),cell(o.p[1]));
     if(!cells.has(k))cells.set(k,[]);
     cells.get(k).push(o);
@@ -138,7 +150,6 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
     const site=!home&&!row&&type!=='apartments'&&sites[b.id]?.[0]===b.front?sites[b.id]:null;
     insert({p,ring,campus,front:design?.front??b.front,height:design?.top??height,
       design,radius,site,sign,type,number,small:home,palette,roof,street,winding,entry});
-    if(type==='church')insert({p,fixture:'spire'});
     if(type==='canopy'){
       // The island rows follow the long axis of the mapped canopy.
       const axis=ring.slice(1).map((q,i)=>segment(ring[i],q)).sort((a,b)=>b.len-a.len)[0];
@@ -172,6 +183,7 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
       const [p,lot]=unpack(coords);
       insert({p,lot});
     }
+    plantings=new WeakMap();
     last=null;
     redraw();
   }).catch(()=>{}); // Small structures are optional when offline.
@@ -188,6 +200,7 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
       insert({p:line.a,line,lot:[line.a,line.b],radius:6,layer:-2});
     }
     for(const row of data.cars)insert(parkedCar(row));
+    plantings=new WeakMap();
     last=null;
     redraw();
   }).catch(()=>{}); // The practice network remains usable without scenery.
@@ -200,33 +213,50 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
     }
     return inside;
   }
-  let last,near;
+  // Reuse placement decisions across index updates only when the whole
+  // verge and its clearance checks fit inside the loaded neighbourhood.
+  let last,near,plantings=new WeakMap();
   return p=>{
-    if(last&&segment(last,p).len<40)return near;
+    if(last&&segment(last,p).len<refreshStep)return near;
     last=p;
-    const roads=[],buildings=[],decor=[],posts=[],pins=[],lots=[],controls=[],cars=[],stops=[];
+    const roads=[],extensions=[],buildings=[],decor=[],posts=[],pins=[],lots=[],controls=[],cars=[],stops=[];
     for(let i=cell(p[0])-3;i<=cell(p[0])+3;i++){
       for(let j=cell(p[1])-3;j<=cell(p[1])+3;j++){
         for(const o of cells.get(key(i,j))||[]){
-          if(segment(p,o.p).len>=330+(o.radius||0))continue;
+          const range=o.ring?ordinaryRange+padding:indexRadius;
+          if(!within(p,o.p,range+(o.radius||0))){
+            // Continue the pavement past the detailed street index without
+            // generating extra markings, trees, mailboxes or parking.
+            if(o.w>=3.6&&o.len&&!o.rail&&within(p,o.p,largeRange+refreshStep+20))extensions.push(o);
+            continue;
+          }
           const group=o.furniture==='bus'?stops:o.car?cars:o.arms?controls:o.lot?lots:o.ring?buildings:o.names?posts:o.hydrant?pins:
             o.board||o.panels||o.crossbuck||o.fixture||o.pole||o.furniture||o.young||o.tree?decor:roads;
           group.push(o);
         }
       }
     }
+    for(const r of roads){
+      if(r.w>=3.6&&!r.rail&&!within(p,r.p,150))extensions.push(r);
+    }
+    for(const o of skyline){
+      if(within(p,o.p,o.drawRange+o.radius+padding))buildings.push(o);
+    }
     for(const o of [...roads,...buildings])o.worn??=inWeatheredArea(o.p);
     for(const stop of stops){
       const p=roadsidePosition(stop.p,roads);
       const right=p[0]>(p[1]*.079-41)?1:-1;
       const q=offset(p,right*3,0);
-      lots.push({lot:[offset(p,-.9*right,-3),offset(p,-.9*right,3),offset(q,2*right,3),offset(q,2*right,-3)],surface:'#c9bead'});
+      lots.push({p,radius:5,lot:[offset(p,-.9*right,-3),offset(p,-.9*right,3),offset(q,2*right,3),offset(q,2*right,-3)],surface:'#c9bead'});
       decor.push({p,furniture:'bus'},{p:offset(q,right*1.4,0),furniture:'bench'});
     }
     const boards=decor.filter(o=>o.board||o.furniture==='board'||o.furniture==='welcome');
     for(const r of roads){
       if(r.p[0]>-336&&r.p[0]<-125&&r.p[1]>-207&&r.p[1]<58)continue;
       if(r.rail||r.name==='Dorothy Court'||r.name==='Villas Circle'||r.name==='Medosh Street'||r.len<10||r.w<3)continue;
+      const existing=plantings.get(r);
+      if(existing){decor.push(...existing);continue;}
+      const start=decor.length;
       const seed=Math.abs(Math.round(19*r.p[0]+3*r.p[1]));
       for(let i=0;i<Math.ceil(r.len/28);i++){
         const pole=r.w>=5&&!['Chester Road','Marion Road'].includes(r.name)&&(seed+i)%3!==0;
@@ -234,19 +264,23 @@ function streetIndex(network,redraw,apron,inWeatheredArea){
         const pos=mix(r.a,r.b,(i+.5)/Math.ceil(r.len/28));
         const q=offset(pos,r.x*d,r.z*d);
         if(q[0]>1253&&q[0]<1327&&q[1]>-1222&&q[1]<-1178||q[0]>-140&&q[0]<-39&&q[1]>37&&q[1]<144||q[0]>860&&q[0]<965&&q[1]>591&&q[1]<777)continue;
-        if(clear(q)&&!lots.some(o=>onPaving(q,o))&&!boards.some(o=>segment(q,o.p).len<17)&&!nearRoad(q,apron)&&!roads.some(e=>nearRoad(q,e))&&!cars.some(car=>segment(car.p,q).len<3.6))decor.push({p:q,pole,side,seed:seed+i,worn:r.worn,h:pole?8:r.name==='Chester Road'?10+seed%5:r.name==='Wabash Avenue'?5+seed%4:6+seed%5});
+        if(!clear(q)||lots.some(o=>onPaving(q,o))||boards.some(o=>within(q,o.p,17))||
+          nearRoad(q,apron)||roads.some(e=>within(q,e.p,e.len*.5+e.w+1)&&nearRoad(q,e))||
+          cars.some(car=>within(car.p,q,3.6)))continue;
+        decor.push({p:q,pole,side,seed:seed+i,worn:r.worn,h:pole?8:r.name==='Chester Road'?10+seed%5:r.name==='Wabash Avenue'?5+seed%4:6+seed%5});
       }
+      if(within(p,r.p,indexRadius-75))plantings.set(r,decor.slice(start));
     }
     for(const pin of pins)decor.push({...pin,p:roadsidePosition(pin.p,roads)});
     const verges=[...decor,...posts,...cars];
     for(const o of buildings){
       if(segment(p,o.p).len>175)continue;
       const box=curbMailbox(o,roads,q=>clear(q)&&!lots.some(l=>onPaving(q,l))&&
-        !verges.some(v=>segment(q,v.p).len<(v.car?3:v.mailbox?6:1.45)));
+        !verges.some(v=>within(q,v.p,v.car?3:v.mailbox?6:1.45)));
       if(box){decor.push(box);verges.push(box);}
     }
     lots.sort((a,b)=>(a.layer||0)-(b.layer||0));
-    near={roads,buildings,decor,posts,lots,controls,cars};
+    near={roads,extensions,buildings,decor,posts,lots,controls,cars};
     return near;
   };
 }
@@ -274,7 +308,8 @@ export function createStreetScene(canvas,network,redraw){
   // grid while layering them between buildings at their actual depth.
   const signals=document.createElement('canvas');
   const signalLayer=signals.getContext('2d');
-  const landscape=createScenery();
+  const landscape=createScenery(),roadsideTree=treePainter();
+  const distance=q=>Math.hypot(q[0]-eye[0],q[1]-eye[1]);
   let ctx;
   let w,h,cx,sky,f,eye,dx,dz,worn,eyeHeight,eyeY,level,terrain,sample;
   const depth=p=>(p[0]-eye[0])*dx+(p[1]-eye[1])*dz;
@@ -415,7 +450,7 @@ export function createStreetScene(canvas,network,redraw){
     }
   }
   function repairs(r){
-    if(r.rail||r.len<4||depth(r.p)>100)return;
+    if(r.rail||r.len<4)return;
     const seed=Math.abs(Math.round(37*r.p[0]+13*r.p[1]));
     const at=(d,t)=>offset(r.a,r.x*d-r.z*t,r.z*d+r.x*t);
     if(seed%4===0)return;
@@ -455,7 +490,11 @@ export function createStreetScene(canvas,network,redraw){
         for(const side of [-1,1])strip(r,side*.78-.07,side*.78+.07,'#dbe1df');
         continue;
       }
-      if(r.worn&&r.name!=='Dorothy Court')repairs(r);
+      if(r.worn&&r.name!=='Dorothy Court'){
+        ctx.globalAlpha=fade(distance(r.p),76,100);
+        if(ctx.globalAlpha)repairs(r);
+        ctx.globalAlpha=1;
+      }
       if(r.w>=5||r.name==='Chester Road'||r.name==='Marion Road'){
         r.paint??=roadPaint(r,allRoads);
         for(const {side,edge,center,lane} of r.paint){
@@ -468,7 +507,11 @@ export function createStreetScene(canvas,network,redraw){
       }
 
     }
-    for(const {w,line} of props)strip(segment(line(.18),line(w-.2)),-.22,.22,'#fff9e2');
+    for(const {w,line,opacity} of props){
+      ctx.globalAlpha=opacity;
+      strip(segment(line(.18),line(w-.2)),-.22,.22,'#fff9e2');
+    }
+    ctx.globalAlpha=1;
     let next=1;
     for(let i=1;i<path.length;i++){
       const r=segment(path[i-1],path[i]);
@@ -526,13 +569,15 @@ export function createStreetScene(canvas,network,redraw){
     panel('#fff',.14,.32,.13,.87);
     panel('#fff',-.17,.17,.42,.59);
   }
-  function wall({a,b,building:o,index,front,loadingWidth,lo=0,hi=1}){
+  function wall({a,b,building:o,index,front,loadingWidth,lo=0,hi=1,detail,range}){
     const da=depth(a),db=depth(b),worn=o.worn;
     // Keep the roof and facade level. Expose a foundation on the downhill
     // side instead of stretching windows or leaving air under the building.
     const u=mix(a,b,lo),v=mix(a,b,hi);
     const base=q=>project(q,Math.min(0,elevation(q[0],q[1])-level)-.08);
     polygon('#81756c',[project(u,.03),project(v,.03),base(v),base(u)]);
+    const alpha=ctx.globalAlpha;
+    const beginDetail=()=>{ctx.globalAlpha=alpha*detail;};
     if(o.design){
       // Anchor bays to the full wall even as one end passes the windshield.
       const r=segment(a,b),sun=r.x*r.z>0;
@@ -543,13 +588,12 @@ export function createStreetScene(canvas,network,redraw){
         const u=mix(a,b,start),v=mix(a,b,end);
         polygon(color,[project(u,y1),project(v,y1),project(v,y2),project(u,y2)]);
       };
-      const detail=Math.min(da,db)<155&&Math.abs(project(mix(a,b,left))[0]-project(mix(a,b,right))[0])>5;
-      if(['court','row'].includes(o.design.style))courtWall(r.len,front,draw,detail,o.design.style==='row');
+      if(['court','row'].includes(o.design.style))courtWall(r.len,front,draw,detail,o.design.style==='row',beginDetail);
       else if(o.design.style==='station')stationWall(o.design,r,front,draw,detail,ctx,depth,project,polygon,index);
       else if(o.type==='nursing')nursingWall(r.len,draw,sun,detail);
       else if(o.design.style==='woodlawn')campusWall(o.type,o.height,r.len,draw,detail);
-      else if(o.type==='villa')drawVilla(o.design,front,r.len,sun,draw,detail);
-      else drawFrontage(o.design,front,o.height,r.len,sun,o.sign?.background,draw,detail,loadingWidth);
+      else if(o.type==='villa')drawVilla(o.design,front,r.len,sun,draw,detail,beginDetail);
+      else drawFrontage(o.design,front,o.height,r.len,sun,o.sign?.background,draw,detail,loadingWidth,beginDetail);
       return;
     }
     // Keep window/door spacing anchored to the original endpoints as
@@ -576,8 +620,8 @@ export function createStreetScene(canvas,network,redraw){
       const draw=(color,l,h,y1,y2)=>face(color,mix(a,b,l),mix(a,b,h),y1,y2);
       const triangle=(color,mid,radius,y1,y2)=>paint(color,[
         [...mix(a,b,mid-radius),y1],[...mix(a,b,mid+radius),y1],[...mix(a,b,mid),y2]]);
-      const detail=Math.min(da,db)<142&&Math.abs(project(a)[0]-project(b)[0])>5;
-      facade(o.type,top,r.len,sun,o.sign?.background,draw,triangle,detail);
+      facade(o.type,top,r.len,sun,o.sign?.background,draw,triangle,detail,beginDetail);
+      ctx.globalAlpha=alpha;
       if(o.type==='church'){
         polygon(sun?'#465779':'#333855',roofProjection([[...a,top],[...b,top],[...o.p,top+3.7]],depth,project));
       }
@@ -586,7 +630,8 @@ export function createStreetScene(canvas,network,redraw){
     const siding=o.street==='Chester Road'?['#995039','#dcbd96','#bb704e','#cfab88']:
       o.street==='Wabash Avenue'?['#ead8b2','#b48371','#d0d6c9','#f5dfcc']:worn?['#e3bc84','#9aadae','#cb7852','#e0c48f']:sun?['#ffdb70','#84dbef','#ff9967','#fff2bd']:['#d59347','#5297bc','#db6844','#dfb675'];
     face(siding[o.palette],a,b,0,top);
-    if(worn&&Math.min(da,db)<80){
+    if(worn&&range<88){
+      ctx.globalAlpha=alpha*fade(range,65,88);
       const seed=Math.abs(Math.round(o.p[0]+o.p[1]));
       for(let y=.65;y<top-.55;y+=.35)face('#5745363d',a,b,y,y+.035);
       for(let i=0;i<3;i++){
@@ -595,34 +640,49 @@ export function createStreetScene(canvas,network,redraw){
       }
       if(seed%3===0)face('#7d7064',mix(a,b,.18),mix(a,b,.52),.3,1.5);
     }
+    ctx.globalAlpha=alpha;
     face(worn?'#7e5744':'#a25238',a,b,0,.55);
     face('#77382755',a,b,top-.87,top-.55);
-    if(r.len>3&&Math.min(da,db)<52){
+    if(r.len>3&&range<58){
+      ctx.globalAlpha=alpha*fade(range,43,58);
       const count=Math.min(36,Math.ceil(r.len/1.25));
       for(let i=1;i<count;i++){
         face('#622918',mix(a,b,(i-.06)/count),mix(a,b,i/count),0,.5);
       }
       face('#f9c280',a,b,.48,.56);
     }
+    ctx.globalAlpha=alpha;
     face('#f7e2bf',a,b,top-.24,top);
     const bays=Math.max(1,Math.floor(r.len/3.35));
     const count=front&&bays%2===0?bays+1:bays;
-    if(Math.abs(project(a)[0]-project(b)[0])<6)return;
+    if(!detail)return;
+    const near=fade(range,86,122),glints=fade(range,54,74);
+    beginDetail();
     for(let i=0;i<count;i++){
       const left=mix(a,b,(i+.16)/count),right=mix(a,b,(i+.84)/count);
+      const door=front&&i===Math.floor(count/2);
+      if(near<1){
+        // At a few pixels per window keep the glass silhouette, then
+        // bring in frames, trim and reflections as they become legible.
+        ctx.globalAlpha=alpha*detail*(1-near);
+        if(top>5)face('#539aca',left,right,4.05,5.66);
+        face('#417da8',left,right,door?0:.8,3);
+        if(!near)continue;
+      }
+      ctx.globalAlpha=alpha*detail*near;
       if(top>5){
         face('#fff4cb',left,right,4.05,5.66);
         face('#224873',mix(left,right,.07),mix(left,right,.93),4.16,5.55);
         face('#81cced',mix(left,right,.07),mix(left,right,.93),4.97,5.55);
         face('#fff4cb',mix(left,right,.46),mix(left,right,.54),4.16,5.55);
       }
-      const door=front&&i===Math.floor(count/2);
       face(worn?'#c2b59e':'#eeeadc',left,right,door?0:.8,3);
       const l=mix(left,right,.08),r=mix(left,right,.92);
       face('#193666',l,r,door?0:1,2.84);
       face('#3072bc',l,r,door ? .85 : 1.14,2.54);
       face('#6ed7ff',l,r,2.03,2.54);
-      if(Math.min(da,db)<65){
+      if(glints){
+        ctx.globalAlpha=alpha*detail*glints;
         paint('#bcf5ff9e',[[...l,2.52],[...mix(l,r,.54),2.52],[...l,1.59]]);
         face('#ffe8ba',mix(l,r,.46),mix(l,r,.54),door?0:1,2.84);
         face('#fff1c9',l,r,1.94,2.04);
@@ -841,7 +901,7 @@ export function createStreetScene(canvas,network,redraw){
     // station, ease back from the bay camera during the driveway approach.
     const setback=atBridge?5:arrival==='glendale-care--main'?24:approach?6+5*Math.min(1,segment(p,apron.a).len/apron.len):11;
     eye=arrivedCampus?offset(p,-18*Math.sin(heading*rad),-18*Math.cos(heading*rad)):seat(p,heading,setback);
-    const {roads,buildings,decor,posts,lots,controls,cars}=nearby(p);
+    const {roads,extensions,buildings,decor,posts,lots,controls,cars}=nearby(p);
     // The usual look-back can put the cab on a lawn after turning around
     // at a dead end. Slide forward to the nearest supported camera point.
     if(!corner&&!approach&&!arrival&&!arrivedCampus&&!atBridge){
@@ -874,7 +934,11 @@ export function createStreetScene(canvas,network,redraw){
     for(const lotItem of lots){
       const {p:mid,lot,plaza,surface,radius,line,crosswalk}=lotItem;
       if(crosswalk)continue;
-      if(radius&&(!visible(mid,radius)||depth(mid)>radius+(line?85:210)))continue;
+      if(radius&&!visible(mid,radius))continue;
+      const dist=distance(mid)-(radius||0);
+      const opacity=line?fade(dist,75,106):fade(dist,194,260);
+      if(!opacity)continue;
+      ctx.globalAlpha=opacity;
       if(line){strip(line,-.078,.078,'#fff4cb');continue;}
       ground(surface||'#939599',lotItem.outline??=contour(lot));
       if(plaza){
@@ -883,7 +947,14 @@ export function createStreetScene(canvas,network,redraw){
         }
       }
     }
+    // Compute once for both ground and object passes. Nearby buildings are
+    // reused between frames, so update even if the wall is off screen.
     for(const o of buildings){
+      const dist=distance(o.p);
+      o.opacity=buildingOpacity(dist,o.radius,o.drawRange);
+      o.groundOpacity=fade(dist-o.radius,195,horizon);
+      if(!o.groundOpacity)continue;
+      ctx.globalAlpha=o.groundOpacity;
       if(o.type==='court'&&visible(o.p,25)){
         const edge=segment(o.ring[0],o.ring[1]);
         strip(edge,0,1.25,'#49323448',-.25,edge.len+.25);
@@ -919,22 +990,44 @@ export function createStreetScene(canvas,network,redraw){
       }
     }
     for(const o of buildings){
+      if(!o.groundOpacity||(!o.walks&&!o.site))continue;
+      ctx.globalAlpha=o.groundOpacity;
       if(o.walks&&visible(o.p,45))for(const [a,b] of o.walks)strip(segment(a,b),-.78,.78,'#e9dfc9');
       if(o.site&&visible(o.p,125))forecourt(o);
     }
     for(const car of cars){
       if(!car.pad||!visible(car.p,12))continue;
+      ctx.globalAlpha=fade(distance(car.p),194,260);
+      if(!ctx.globalAlpha)continue;
       const drive=segment(...car.pad);
       strip(drive,-1.75,1.75,worn?'#988579':'#b9b5a3');
       strip(drive,-1.57,1.57,worn?'#c2a991':'#e1d4bf');
     }
+    ctx.globalAlpha=1;
     const props=approachProps(controls,heading,eye,width).filter(prop=>{
+      prop.opacity=prop.stop?fade(prop.d,68,85):fade(prop.d,142,175);
       const q=prop.at(prop.w+1),d=depth(q);
       if(d<2.5)return false;
       const [x,y]=project(q,prop.stop?2.45:6.8);
       return y<=terrain.ground(x,y,d)+1;
     });
-    pavement(roads.filter(r=>visible(r.p,r.len*.5+12)),atBridge?[]:path.map(xy),props,roads);
+    // Overlap the ends of distant strips to keep bends joined. Draw
+    // beneath the detailed roads so their junctions and paint take priority.
+    for(const r of extensions){
+      if(!visible(r.p,r.len*.5+r.w)||r.fast&&sample!==elevation)continue;
+      const dist=distance(r.p);
+      const opacity=(1-fade(dist,220,256))*fade(dist,340,largeRange);
+      if(!opacity)continue;
+      ctx.globalAlpha=opacity;
+      r.outline??=[r.a,r.b].flatMap((q,i)=>{
+        const k=i?1:-1;
+        const end=offset(q,-r.z*k*1.5,r.x*k*1.5);
+        return [offset(end,r.x*r.w*k,r.z*r.w*k),offset(end,-r.x*r.w*k,-r.z*r.w*k)];
+      });
+      ground(worn?'#968a88':'#898cb0',r.outline);
+    }
+    ctx.globalAlpha=1;
+    pavement(roads.filter(r=>visible(r.p,r.len*.5+12)&&(r.rail||r.w<3.6||within(eye,r.p,260))),atBridge?[]:path.map(xy),props,roads);
     for(const o of lots)if(o.crosswalk)ground(o.surface,o.lot);
     if(visible([-111,109],38)&&segment(eye,[-111,109]).len<95){
       for(let j=0;j<610;j++){
@@ -957,7 +1050,21 @@ export function createStreetScene(canvas,network,redraw){
     for(const o of buildings){
       if(!visible(o.p,o.radius+1))continue;
       const d=depth(o.p);
+      // Fade every wall, roof panel and sign on this building together.
+      const opacity=o.opacity;
+      if(!opacity)continue;
       o.level??=elevation(o.p[0],o.p[1]);
+      // Reject the whole footprint only when even its tallest point
+      // is below the nearer terrain across its full projected width.
+      if(d-o.radius>110){
+        const top=o.type==='church'?20:o.height+4;
+        const dy=eyeY-o.level-top;
+        const y=sky+f*dy/(dy<0?d-o.radius:d+o.radius);
+        const x=cx+f*across(o.p)/d;
+        const span=(f+Math.abs(x-cx))*o.radius/(d-o.radius);
+        if(terrain.hidden(x-span,x+span,y,d-o.radius))continue;
+      }
+      if(o.type==='church'&&d>2)items.push({p:o.p,fixture:'spire',level:o.level,d,opacity});
       const local=o.design?.style==='woodlawn';
       const labelVisible=fieldView||atBridge||courtView&&d>98?false:arrival==='glendale-care--main'?o.type==='nursing':poolView?o.type==='bathhouse':arrival==='national-guard--main'?o.type==='armory':
         arrival==='recreation--main'?o.type==='rec':!local||o.type==='armory'||o.type==='rec'||d<105;
@@ -967,19 +1074,19 @@ export function createStreetScene(canvas,network,redraw){
       // The arrival overlook can see above the bathhouse walls.
       if(poolView&&o.type==='bathhouse'){
         const panel={points:o.ring.map(q=>[...q,o.height]),color:'#637a94'};
-        items.push({panel,level:o.level,d:Math.min(...o.ring.map(depth))-.1});
+        items.push({panel,level:o.level,opacity,d:Math.min(...o.ring.map(depth))-.1});
       }
-      if((o.design||o.roof)&&d-o.radius<280){
+      if(o.design||o.roof){
         o.roof??=pitchedRoof(o.ring,o.design);
         for(const panel of o.roof){
           if(!roofFacesEye(panel,eye,eyeY-o.level))continue;
           const z=depth(panel.p);
-          if(panel.points.some(q=>depth(q)>.6))items.push({panel,level:o.level,d:z,fade:d-o.radius});
+          if(panel.points.some(q=>depth(q)>.6))items.push({panel,level:o.level,d:z,opacity});
         }
       }
       for(let i=1;i<o.ring.length;i++){
         const a=o.ring[i-1],b=o.ring[i],da=depth(a),db=depth(b);
-        if(Math.max(da,db)<.6||Math.min(da,db)>280)continue;
+        if(Math.max(da,db)<.6)continue;
         // Hide interior walls before sorting. Long back faces used to
         // paint across the roof and front when their midpoint was nearer.
         if(o.winding&&o.type!=='canopy'&&o.winding*((b[1]-a[1])*(eye[0]-a[0])-(b[0]-a[0])*(eye[1]-a[1]))<=0)continue;
@@ -987,39 +1094,47 @@ export function createStreetScene(canvas,network,redraw){
         // A single midpoint is wrong on oblique walls. Sort short
         // sections in camera space and clip both ends to the same plane.
         const l=da<.6?(.6-da)/(db-da):0,h=db<.6?(da-.6)/(da-db):1;
+        // Share one detail level across all slices. Basing it on slice
+        // width caused windows to blink when the number of slices changed.
+        const tx=b[0]-a[0],tz=b[1]-a[1];
+        const t=Math.min(1,Math.max(0,((eye[0]-a[0])*tx+(eye[1]-a[1])*tz)/(tx*tx+tz*tz||1)));
+        const range=distance(mix(a,b,t));
+        const screenX=q=>f*across(q)/depth(q);
+        const pixels=Math.abs(screenX(mix(a,b,l))-screenX(mix(a,b,h)));
+        const detail=wallDetail(range,pixels,o.small);
         const parts=o.campus||o.design&&!['villa','court','row','station','nursing','woodlawn'].includes(o.design.style)?
           Math.ceil(Math.abs(db-da)*(h-l)/(Math.min(da,db)<55?5:22))||1:1;
         for(let j=0;j<parts;j++){
           const lo=l+(h-l)*j/parts,hi=l+(h-l)*(j+1)/parts;
           const u=mix(a,b,lo),v=mix(a,b,hi);
           if(!visible(mix(u,v,.5),segment(u,v).len*.51))continue;
-          items.push({a,b,lo,hi,building:o,index:i,fade:d-o.radius,front:i===o.front,loadingWidth:i===o.site?.[4]?o.site[5]:0,d:(depth(u)+depth(v))*.5});
+          items.push({a,b,lo,hi,building:o,index:i,opacity,detail,range,front:i===o.front,loadingWidth:i===o.site?.[4]?o.site[5]:0,d:(depth(u)+depth(v))*.5});
         }
       }
     }
     for(const car of cars){
       const d=depth(car.p);
-      if(d>(car.military?4.4:3)&&d<135&&visible(car.p,3))items.push({...car,d});
+      if(d<=(car.military?4.4:3)||!visible(car.p,car.military?4.4:3))continue;
+      const range=distance(car.p),opacity=propOpacity(car,range);
+      if(opacity)items.push({...car,d,range,opacity});
     }
     if(blocked)for(const car of train){
       const d=depth(car.p);
-      if(d<265&&visible(car.p,11))items.push({...car,d});
+      const opacity=fade(distance(car.p),205,horizon);
+      if(opacity&&visible(car.p,11))items.push({...car,d,opacity});
     }
     for(const o of decor){
       const d=depth(o.p);
+      if((o.mailbox&&!showNumbers)||(o.hydrant&&!hydrants))continue;
+      if(!visible(o.p,o.radius??Math.max(4,(o.h||0)*.6)))continue;
+      const opacity=propOpacity(o,distance(o.p));
+      if(!opacity)continue;
       if(o.panels){
-        if(d<o.range&&visible(o.p,o.radius)){
-          for(const panel of o.panels){
-            const z=depth(panel.p);
-            if(z>.4||panel.points.some(q=>depth(q)>.6))items.push({panel,d:z,level:panel.anchor?elevation(...panel.anchor):undefined});
-          }
+        for(const panel of o.panels){
+          const z=depth(panel.p);
+          if(z>.4||panel.points.some(q=>depth(q)>.6))items.push({panel,d:z,opacity,level:panel.anchor?elevation(...panel.anchor):undefined});
         }
-        continue;
-      }
-      if(o.mailbox&&(!showNumbers||d>=110))continue;
-      if(o.hydrant&&(!hydrants||d>140))continue;
-      const range=o.board||o.furniture==='board'||o.furniture==='welcome'?280:245;
-      if(d>2&&d<range&&visible(o.p,4))items.push({...o,d});
+      }else if(d>2)items.push({...o,d,opacity});
     }
     const occupied=[],fascias=[];
     // Place one red marker at the next campus turn. Its road is chosen
@@ -1034,7 +1149,7 @@ export function createStreetScene(canvas,network,redraw){
             title:'EMS',note:'AMBULANCE BAY',bg:'#b81a30',ink:'#fff'});
         }
     }
-    if(!arrivedCampus)for(const prop of props)items.push({prop,d:depth(prop.at(0))});
+    if(!arrivedCampus)for(const prop of props)items.push({prop,d:depth(prop.at(0)),opacity:prop.opacity});
     let clipBand=-1;
     for(const o of items.sort((a,b)=>b.d-a.d)){
       const band=Math.max(-1,terrain.band(o.d));
@@ -1044,9 +1159,10 @@ export function createStreetScene(canvas,network,redraw){
         clipBand=band;
       }
       level=o.building?.level??o.level;
-      ctx.globalAlpha=Math.max(0,Math.min(1,(280-(o.fade??o.d))/85));
+      ctx.globalAlpha=o.opacity??1;
       if(o.building){
         wall(o);
+        ctx.globalAlpha=o.opacity;
         for(const {l,r,art,base,top} of o.building.letters?.[o.index-1]??[]){
           if((art.number&&!showNumbers)||o.lo>=r||o.hi<=l)continue;
           const a=mix(o.a,o.b,l),b=mix(o.a,o.b,r);
@@ -1063,7 +1179,6 @@ export function createStreetScene(canvas,network,redraw){
       }
       else if(o.board)roadsideSign(o,showNumbers);
       else if(o.mailbox){
-        ctx.globalAlpha=Math.min(1,(110-o.d)/32);
         level=sample(...o.p);
         drawMailbox(o,eye,project,polygon,paintSign,f);
       }
@@ -1084,7 +1199,7 @@ export function createStreetScene(canvas,network,redraw){
       }
       else if(o.freight)drawFreight(o,eye,project,depth,polygon,oval);
       else if(o.military)drawTruck(o,eye,project,polygon,oval);
-      else if(o.car)drawCar(o,eye,project,polygon,oval);
+      else if(o.car)drawCar(o,eye,project,polygon,oval,ctx);
       else if(o.furniture)drawFurniture(ctx,o,...project(o.p),f/o.d,heading);
       else if(o.fixture)roadsideFixture(ctx,o.fixture,...project(o.p),f/o.d,o.accent);
       else if(o.hydrant)hydrant(o);

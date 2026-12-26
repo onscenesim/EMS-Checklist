@@ -69,13 +69,14 @@ export function dorothyCourt(insert,structure){
   }
 }
 
-export function courtWall(len,front,draw,detail,row){
+export function courtWall(len,front,draw,detail,row,beginDetail){
   const panel=(c,a,b,h,H)=>draw(c,.5+a/len,.5+b/len,h,H);
   draw(row?'#a86751':'#ba957e',0,1,0,6.2);
   if(row)draw('#eacead',0,1,3.14,6.2);
   draw('#f7ebd7',0,1,5.91,6.2);
   draw('#826150',0,1,0,.37);
   if(!detail)return;
+  beginDetail?.();
   for(let j=1;j<27;j++){
     draw('#633c2926',0,1,j*.22,j*.22+.036);
     const x=(j*47%59)/62;

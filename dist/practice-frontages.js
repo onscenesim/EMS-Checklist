@@ -43,7 +43,7 @@ export function frontage(b,p,ring,height){
   return {style,finish:finishes[palette],seed,front,top};
 }
 
-export function drawFrontage(design,front,top,len,sun,accent,face,detail,loadingWidth){
+export function drawFrontage(design,front,top,len,sun,accent,face,detail,loadingWidth,beginDetail){
   const {style,finish,seed}=design;
   const [light,dark,trim,cream]=finish,base=sun?light:dark;
   const color=accent||trim;
@@ -56,6 +56,7 @@ export function drawFrontage(design,front,top,len,sun,accent,face,detail,loading
   stripe(cream,top-.11,.11);
   if(style==='shed'){
     if(detail&&front&&len>3){
+      beginDetail?.();
       const r=Math.min(2.45,len*.32);
       panel(trim,center-r,center+r,0,2.45);
       panel(cream,center-r+.13,center+r-.13,0,2.28);
@@ -71,6 +72,7 @@ export function drawFrontage(design,front,top,len,sun,accent,face,detail,loading
     }
   }
   if(!detail||len<2.3)return;
+  beginDetail?.();
   function pane(x,r,y,h,grid=false){
     panel('#193454',x-r,x+r,y,y+h);
     panel('#367ba5',x-r+.1,x+r-.1,y+.15,y+h-.25);

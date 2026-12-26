@@ -58,7 +58,7 @@ export function villaSites(network,xy){
   };
 }
 
-export function drawVilla(design,front,len,sun,draw,detail){
+export function drawVilla(design,front,len,sun,draw,detail,beginDetail){
   const {top,seed}=design,units=front?design.units:1;
   const two=top>5;
   for(let i=0;i<units;i++){
@@ -68,7 +68,11 @@ export function drawVilla(design,front,len,sun,draw,detail){
     face('#d6d8cf',0,1,0,.22);
     face(trim,0,1,top-.23,top+.03);
     if(two)face(trim,0,1,3,3.2);
-    if(!detail)continue;
+  }
+  if(!detail)return;
+  beginDetail?.();
+  for(let i=0;i<units;i++){
+    const face=(c,l,r,a,b)=>draw(c,(i+l)/units,(i+r)/units,a,b);
     const edge=Math.min(.04,.18*units/len);
     for(let y=.45;y<top-.25;y+=.27)face('#532f3326',0,1,y,y+.025);
     face(trim,0,edge,0,top);face(trim,1-edge,1,0,top);
