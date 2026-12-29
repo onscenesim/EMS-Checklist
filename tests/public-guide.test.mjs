@@ -22,8 +22,10 @@ test('Overview offers direct driving practice, visible attribution and an unoffi
   assert.match(source('index.html'),/<title>Unofficial EMS Field Guide<\/title>/);
   assert.match(app,/Made and funded by Maxwell Trapp/);
   const overview=app.slice(app.indexOf('function home()'),app.indexOf('function timerPanel()'));
-  assert.match(overview,/data-page="learn-district"[\s\S]+Learn your district[\s\S]+class="overview-protocols"/);
-  assert.doesNotMatch(overview,/Stat Lines|access codes/i);
+  assert.ok(overview.indexOf('class="overview-protocols"')>=0);
+  assert.ok(overview.indexOf('class="overview-shortcuts"')>overview.indexOf('class="overview-protocols"'));
+  assert.match(overview,/class="quick-tool district-launch" data-page="learn-district".*Learn your district/);
+  assert.doesNotMatch(overview,/district-feature|Stat Lines|access codes/i);
 });
 
 test('Clinical, note privacy and hydrant warnings describe limitations',()=>{
