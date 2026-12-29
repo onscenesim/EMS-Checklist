@@ -463,7 +463,7 @@ tr.unavailable .na{color:#7c8794}
 .district-feature:hover .district-action{background:#c1fff1}
 .district-feature:focus-visible{outline:3px solid #177867;outline-offset:4px}
 @media(min-width:641px) and (max-width:960px),(max-width:570px){
- .district-feature{padding:21px 18px;background-size:auto,245px auto,auto;background-position:center,right bottom,center;background-image:linear-gradient(160deg,#112d44 35%,transparent 85%),url("assets/route-preview.svg"),linear-gradient(#112d44,#18435a)}
+ .district-feature{padding:21px 18px;background-size:auto,178px auto,auto;background-position:center,right bottom,center;background-image:linear-gradient(to top,transparent 46px,#112d44 88px),url("assets/route-preview.svg"),linear-gradient(#112d44,#18435a)}
  .district-feature strong{font-size:clamp(24px,6.5vw,30px)}
  #district-feature-description{font-size:14px;max-width:96%;text-shadow:0 1px 3px #112d44}
  .district-action{margin-top:24px;font-size:14px;gap:8px;padding:11px 13px}
