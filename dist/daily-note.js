@@ -38,7 +38,7 @@ function syncNote() {
 function noteContent() {
  if (draft) return `<form id="daily-note-form" class="daily-note-form">
   <label for="daily-note-text">Reminder</label>
-  <textarea id="daily-note-text" name="reminder" rows="3" maxlength="${noteLimit}" required>${escape(draft.text)}</textarea>
+  <textarea id="daily-note-text" aria-describedby="daily-note-help" name="reminder" rows="3" maxlength="${noteLimit}" required>${escape(draft.text)}</textarea>
   <label for="daily-note-signature">Sign with your name or initials</label>
   <input id="daily-note-signature" name="signature" type="text" maxlength="${signatureLimit}" value="${escape(draft.signature)}" required>
   <div class="daily-note-actions"><button type="submit" class="button primary">Save note</button><button type="button" class="button" data-daily-note="cancel">Cancel</button></div>
@@ -54,7 +54,7 @@ function noteContent() {
 export function dailyNote() {
  return `<section class="panel daily-note" aria-labelledby="daily-note-title">
   <h2 id="daily-note-title">Daily Note</h2>
-  <p class="daily-note-help">Personal reminder · Saved in this browser for 24 hours.</p>
+  <p id="daily-note-help" class="daily-note-help"><strong>Keep patient information out of notes.</strong> Anyone using this browser can see a saved reminder for 24 hours.</p>
   <div id="daily-note-content">${noteContent()}</div>
   <p id="daily-note-status" class="daily-note-status" role="status">${escape(message)}</p>
  </section>`;

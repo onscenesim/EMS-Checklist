@@ -10,15 +10,14 @@ try{
  assert.equal(await page.locator('.hospital-unverified').count(),9);
  assert.equal(await page.locator('.stroke-legend li').count(),5);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
- assert.deepEqual(await page.locator('[data-hospital-tab]').allTextContents(),['Capabilities','Stat Lines']);
+ assert.equal(await page.locator('[data-hospital-tab],.hospital-placeholder').count(),0);
  assert.equal(await page.locator('ems-eight-ball').count(),0);
- await page.getByRole('button',{name:'Stat Lines',exact:true}).click();assert.equal(await page.locator('.hospital-card dt').count(),9);assert.equal(await page.locator('.hospital-card input').count(),0);assert.equal(await page.locator('.hospital-placeholder').count(),9);
- assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
- await page.setViewportSize({width:1440,height:1000});await page.getByRole('button',{name:'Capabilities',exact:true}).click();assert.equal(await page.locator('.hospital-map-pin').count(),9);
+ await page.setViewportSize({width:1440,height:1000});
+ assert.equal(await page.locator('.hospital-map-pin').count(),9);
  await page.locator('.brand').click();
  await page.locator('.quick-tool[data-page="hospitals"]').waitFor();
  assert.equal(await page.locator('.overview-credit').innerText(),'Made and funded by Maxwell Trapp');
- assert.doesNotMatch(await page.locator('main').innerText(),/access codes/i);
+ assert.doesNotMatch(await page.locator('main').innerText(),/access codes|stat lines/i);
  await page.emulateMedia({reducedMotion:'reduce'});
  const brand=page.locator('.brand');
  for(let i=0;i<7;i++)await brand.click();
@@ -32,5 +31,5 @@ try{
  await page.locator('.quick-tool[data-page="hospitals"]').click();
  assert.equal(await page.locator('ems-eight-ball').count(),0);
  assert.deepEqual(errors,[]);
- console.log('Nine hospitals, stroke levels, pediatric distinctions, unverified designation labels, one Stat Line each, mobile layout, and hidden dialog passed.');
+ console.log('Nine hospitals, stroke levels, pediatric distinctions, unverified designation labels, mobile layout, and hidden dialog passed.');
 }finally{await browser.close();}

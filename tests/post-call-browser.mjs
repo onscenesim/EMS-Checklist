@@ -36,7 +36,7 @@ try{
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:4173');
  await page.locator('.post-call-launch').click();
- assert.equal(await page.title(),'Post-call checklist · Woodlawn FD');
+ assert.equal(await page.title(),'Post-call checklist · Unofficial EMS Field Guide');
  assert.equal(await page.locator('.supply-group:not(.frequently-used):not(.code-supplies)').count(),10);
  const code=page.locator('[data-supply-category="code"]');
  assert.equal(await code.locator('summary b').innerText(),'Code');

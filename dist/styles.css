@@ -440,10 +440,37 @@ tr.unavailable .na{color:#7c8794}
 .cause-heading p{font-size:11px;color:#64748b}
 @media(max-width:640px){.baseline-option{font-size:11px;padding:8px;gap:7px}.baseline-option input{left:8px}.cause-heading{gap:10px}.cause-heading h3{font-size:13px}.cause-heading p{font-size:11px}.ams-cause-icon{width:35px;height:35px}}
 
-/* Keep the full protocol prominent and the training summary close by. */
-.overview-credit{margin:0 0 12px;color:#475569;font-size:14px;font-weight:600;line-height:1.5;text-align:right}
+/* Public guide masthead and training context */
+.brand .guide-name{font-size:16px;letter-spacing:-.4px;line-height:1.2}
+.brand .guide-name span{font-size:10px;color:#91dfd2;letter-spacing:1.7px;margin:0 0 5px}
+@media(min-width:641px) and (max-width:1200px){
+ .brand .crest{width:46px;height:46px;flex-basis:46px}
+ .brand .guide-name{font-size:13px}
+ .brand .guide-name span{font-size:9px;letter-spacing:1.2px}
+}
+.overview-credit{margin:0 0 10px;color:#475569;font-size:14px;font-weight:600;line-height:1.5;text-align:right}
+.training-notice{background:#fff7e6;color:#684519;border-left:4px solid #ce8620;border-radius:4px 9px 9px 4px;padding:11px 16px;margin-bottom:20px;font-size:14px;line-height:1.55}
+.training-notice span{display:inline}
+.overview-credit+.training-notice span{display:block}
+.training-notice strong{color:#59330c}
+.district-feature{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;padding:28px 34px;margin:0 0 16px;border:0;border-radius:14px;color:white;overflow:hidden;
+ background:linear-gradient(90deg,#112d44 0%,#112d44 48%,transparent 69%),url("assets/route-preview.svg") right center / min(53%,520px) auto no-repeat,#18435a}
+.district-kicker{font-size:11px;text-transform:uppercase;letter-spacing:1.9px;font-weight:800;color:#84e9d5}
+.district-feature strong{font-size:clamp(27px,3.2vw,44px);letter-spacing:-.035em;line-height:1.13;margin:9px 0}
+#district-feature-description{color:#e0edf7;font-size:16px;line-height:1.45;max-width:min(46%,400px)}
+.district-action{display:inline-flex;gap:14px;align-items:center;padding:11px 17px;border-radius:8px;background:#88f0d9;color:#102f40;font-size:15px;font-weight:750;margin-top:18px}
+.district-action svg{width:20px;height:20px}
+.district-feature:hover .district-action{background:#c1fff1}
+.district-feature:focus-visible{outline:3px solid #177867;outline-offset:4px}
+@media(min-width:641px) and (max-width:960px),(max-width:570px){
+ .district-feature{padding:21px 18px;background-size:auto,245px auto,auto;background-position:center,right bottom,center;background-image:linear-gradient(160deg,#112d44 35%,transparent 85%),url("assets/route-preview.svg"),linear-gradient(#112d44,#18435a)}
+ .district-feature strong{font-size:clamp(24px,6.5vw,30px)}
+ #district-feature-description{font-size:14px;max-width:96%;text-shadow:0 1px 3px #112d44}
+ .district-action{margin-top:24px;font-size:14px;gap:8px;padding:11px 13px}
+ .training-notice{font-size:13px;padding:10px 12px;margin-bottom:15px}
+}
 .overview-protocols{display:grid;gap:8px;margin-bottom:22px}
-.overview-protocol{display:flex;align-items:center;gap:22px;background:#174d89;color:#fff;border:2px solid #174d89;border-radius:12px;padding:28px 30px;text-decoration:none;box-shadow:0 7px 18px #174d8914}
+.overview-protocol{display:flex;align-items:center;gap:22px;background:#174d89;color:#fff;border:2px solid #174d89;border-radius:12px;padding:17px 22px;text-decoration:none;box-shadow:0 7px 18px #174d8914}
 .overview-protocol-changes{display:inline-flex;align-items:center;justify-self:start;gap:9px;min-height:44px;padding:8px 14px;background:#e8eef6;color:#174d89;border:1px solid #cedbec;border-radius:8px;font-weight:700;font-size:15px;line-height:1.3;text-decoration:none}
 .overview-protocol-changes:hover{background:#dbe8f7;text-decoration:underline}
 .overview-protocol-changes:focus-visible{outline:3px solid #174d89;outline-offset:3px}
@@ -455,9 +482,9 @@ tr.unavailable .na{color:#7c8794}
 .overview-protocol:hover{background:#103964;border-color:#103964}
 .overview-protocol:focus-visible{outline:3px solid #68b9eb;outline-offset:4px}
 .overview-protocol .eyebrow{color:#bfd9f0;display:block;margin-bottom:8px}
-.overview-protocol h1{font-size:32px;line-height:1.2;letter-spacing:-.7px}
-.overview-protocol-icon{display:flex;align-items:center;justify-content:center;background:#ffffff18;border-radius:10px;width:68px;height:68px;flex-shrink:0}
-.overview-protocol-icon svg{width:36px;height:36px}
+.overview-protocol h1{font-size:25px;line-height:1.2;letter-spacing:-.7px}
+.overview-protocol-icon{display:flex;align-items:center;justify-content:center;background:#ffffff18;border-radius:10px;width:52px;height:52px;flex-shrink:0}
+.overview-protocol-icon svg{width:29px;height:29px}
 .overview-protocol-arrow{margin-left:auto;flex-shrink:0}
 .overview-protocol-arrow svg{width:30px;height:30px}
 .card-bottom{justify-content:flex-end}
@@ -468,8 +495,8 @@ tr.unavailable .na{color:#7c8794}
 .cardiac-arrest-box .epi-heading h2{border:0;background:transparent;padding:0;font-size:18px}
 .arrest-causes h3{font-size:15px;color:#982834;margin-bottom:14px}
 @media(max-width:640px){
- .overview-protocol{gap:13px;padding:22px 16px}
- .overview-protocol h1{font-size:24px;letter-spacing:-.5px}
+ .overview-protocol{gap:13px;padding:16px}
+ .overview-protocol h1{font-size:21px;letter-spacing:-.5px}
  .overview-protocol .eyebrow{font-size:8px;letter-spacing:1px}
  .overview-protocol-icon{width:43px;height:50px}
  .overview-protocol-icon svg{width:27px;height:27px}
@@ -819,8 +846,8 @@ main.stopwatch-screen{position:fixed;inset:0;z-index:30;width:100%;height:100vh;
 .stroke-alert-events .trauma-event-time button{background:#fff8dc;border-color:#e1cd82;color:#574613}
 
 /* Hospital directory */
-.hospital-heading{display:flex;align-items:center;gap:12px}.hospital-heading svg{width:32px;height:32px;color:var(--red,#a32632);flex-shrink:0}.hospital-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}.hospital-tabs .hospital-active{background:#862938;color:white;border-color:#862938}.hospital-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.hospital-card{margin:0!important;min-width:0}.hospital-card h2{font-size:18px;margin-bottom:18px}.hospital-card dl{margin:0}.hospital-card dl>div{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid #e7e5e4}.hospital-card dt{color:#686668;font-size:13px}.hospital-card dd{margin:0;text-align:right;font-weight:650;font-size:14px}.hospital-card dd span{display:block;font-weight:400;font-size:12px;color:#686668;margin-top:4px}.hospital-guidance p,.hospital-source{font-size:13px;line-height:1.6}.hospital-source{margin:20px 0;color:#686668}.hospital-source a{color:#862938;text-decoration:underline}.hospital-field{display:flex;flex-direction:column;gap:7px;margin:15px 0;font-size:13px;font-weight:600}.hospital-field input{width:100%;min-width:0;box-sizing:border-box;padding:12px;border:1px solid #d8d4d3;border-radius:8px;background:white;color:#282527;font:16px inherit}.hospital-field input:focus{outline:2px solid #862938;outline-offset:2px}#hospital-save-status{color:#686668;font-size:12px}.quick-tool small{display:block;font-size:12px;font-weight:400;margin-top:4px}@media(max-width:700px){.hospital-grid{grid-template-columns:1fr}.hospital-tabs .button{flex:1;justify-content:center;font-size:12px}.hospital-heading{font-size:26px}.hospital-card{padding:18px}.hospital-card dd{max-width:58%}}
-.stroke-legend{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}.stroke-legend li{display:flex;flex:1 1 160px;flex-direction:column;gap:8px;font-size:12px}.hospital-card dd .stroke-badge,.stroke-badge{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:6px 9px;line-height:1.4;margin:0}.stroke-comprehensive{background:#d8eee1;color:#175435}.stroke-tsc{background:#deedf9;color:#174d78}.stroke-primary{background:#fff0cc;color:#704d08}.stroke-asrh{background:#fbe3d3;color:#823b14}.stroke-unrated{background:#e9e9ec;color:#53535d}.hospital-population{font-size:11px;font-weight:700;letter-spacing:1.3px;color:#215879}.hospital-card dd .hospital-placeholder{margin:0;color:#777;font-weight:400}.hospital-card dd .hospital-unverified{margin:0;font-weight:600;color:#76511d}.hospital-card-source{font-size:12px;margin-bottom:0}.hospital-card-source a,.hospital-guidance a:not(.source){color:#24567f;text-decoration:underline}.hospital-guidance summary{cursor:pointer}.hospital-card dt{max-width:47%}
+.hospital-heading{display:flex;align-items:center;gap:12px}.hospital-heading svg{width:32px;height:32px;color:var(--red,#a32632);flex-shrink:0}.hospital-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.hospital-card{margin:0!important;min-width:0}.hospital-card h2{font-size:18px;margin-bottom:18px}.hospital-card dl{margin:0}.hospital-card dl>div{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid #e7e5e4}.hospital-card dt{color:#686668;font-size:13px}.hospital-card dd{margin:0;text-align:right;font-weight:650;font-size:14px}.hospital-card dd span{display:block;font-weight:400;font-size:12px;color:#686668;margin-top:4px}.hospital-guidance p,.hospital-source{font-size:13px;line-height:1.6}.hospital-source{margin:20px 0;color:#686668}.hospital-source a{color:#862938;text-decoration:underline}.quick-tool small{display:block;font-size:12px;font-weight:400;margin-top:4px}@media(max-width:700px){.hospital-grid{grid-template-columns:1fr}.hospital-heading{font-size:26px}.hospital-card{padding:18px}.hospital-card dd{max-width:58%}}
+.stroke-legend{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}.stroke-legend li{display:flex;flex:1 1 160px;flex-direction:column;gap:8px;font-size:12px}.hospital-card dd .stroke-badge,.stroke-badge{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:6px 9px;line-height:1.4;margin:0}.stroke-comprehensive{background:#d8eee1;color:#175435}.stroke-tsc{background:#deedf9;color:#174d78}.stroke-primary{background:#fff0cc;color:#704d08}.stroke-asrh{background:#fbe3d3;color:#823b14}.stroke-unrated{background:#e9e9ec;color:#53535d}.hospital-population{font-size:11px;font-weight:700;letter-spacing:1.3px;color:#215879}.hospital-card dd .hospital-unverified{margin:0;font-weight:600;color:#76511d}.hospital-card-source{font-size:12px;margin-bottom:0}.hospital-card-source a,.hospital-guidance a:not(.source){color:#24567f;text-decoration:underline}.hospital-guidance summary{cursor:pointer}.hospital-card dt{max-width:47%}
 .destination-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}.destination-heading h2{margin:0}.destination-row{display:grid;grid-template-columns:minmax(160px,1fr) 2.5fr;gap:20px;padding:15px 0;border-bottom:1px solid #e5e7eb}.destination-row>b{font-size:14px;line-height:1.5}.destination-row>b span{font-size:12px;font-weight:400;color:#5f6876}.destination-row p{margin:0 0 7px}.destination-row p:last-child{margin-bottom:0}.destination-condition{color:#7b4c18}.destination-footnote{margin:12px 0 0;color:#606a79;font-size:12px!important}.destination-row .source{display:inline-flex;margin-top:6px}@media(max-width:700px){.destination-row{grid-template-columns:1fr;gap:7px;padding:13px 0}.destination-heading h2{font-size:18px}.destination-heading .source{white-space:nowrap}}
 
 /* Local hospital orientation map */
@@ -913,7 +940,7 @@ main.stopwatch-screen{position:fixed;inset:0;z-index:30;width:100%;height:100vh;
 .driver-exit button{pointer-events:auto;min-height:41px;padding:7px 15px;font:inherit;font-size:15px;font-weight:900;border:2px solid #141130;box-shadow:0 4px #101333,inset 0 3px #98ccff;border-radius:12px;background:linear-gradient(#378dff,#1640a2);color:white;text-shadow:0 2px #142267;cursor:pointer}
 .driver-exit button[aria-pressed=true]{background:linear-gradient(#fff47a,#ffc113 65%,#ff9016);box-shadow:0 4px #6f2611,inset 0 3px #fffcc0;color:#28143b;text-shadow:0 1px #ffffaf}
 @media(max-width:520px){.driver-exit button{font-size:12px;padding:6px 10px}}
-#hydrant-note{background:#eef5fc;color:#294e6d;border-inline:1px solid #d9e1e7;padding:6px 12px;font-size:11px;line-height:1.45}
+#hydrant-note{background:#eef5fc;color:#294e6d;border-inline:1px solid #d9e1e7;padding:8px 12px;font-size:13px;line-height:1.45}
 .practice-hydrant svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 1px #17395755)}
 #practice-driver.turn-queued .driver-nav{border-color:#ffdb36}
 #practice-driver.turn-queued .driver-info{color:#ffea72}
