@@ -151,7 +151,8 @@ function shakeEightball(event) {
   else eightballAfter(280, begin);
 }
 
-eightball.addEventListener('click', shakeEightball);
+if (this.hasAttribute('dialog-only')) eightball.style.display = 'none';
+else eightball.addEventListener('click', shakeEightball);
 eightballShake.addEventListener('click', shakeEightball);
 eightballDialog.addEventListener('pointerdown', () => eightballDialog.classList.remove('is-keyboard'));
 eightballDialog.addEventListener('keydown', event => {
